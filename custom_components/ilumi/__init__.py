@@ -13,7 +13,7 @@ from homeassistant.exceptions import ConfigEntryError
 from .const import CONF_ADDRESS, CONF_CONNECTIONS, DEFAULT_CONNECTIONS, DOMAIN
 from .manager import async_get_manager
 
-PLATFORMS: list[Platform] = [Platform.LIGHT]
+PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SWITCH, Platform.BUTTON]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -47,6 +47,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if e.entry_id != entry.entry_id
         ]
         if not others:
+            hass.data.get(DOMAIN, {}).pop("bulbs", None)
             manager = hass.data.get(DOMAIN, {}).pop("manager", None)
             if manager is not None:
                 await manager.async_shutdown()

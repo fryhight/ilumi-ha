@@ -5,7 +5,6 @@ import asyncio
 from datetime import datetime, timedelta
 import logging
 import re
-import time
 from typing import Any
 
 import voluptuous as vol
@@ -19,7 +18,7 @@ from homeassistant.components.light import (
     LightEntity,
     LightEntityFeature,
 )
-from homeassistant.components import bluetooth, persistent_notification
+from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothCallbackMatcher
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_ON
@@ -39,38 +38,23 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     CIRCADIAN_SCENE_INDEX,
-    CLOCK_TOLERANCE_SECONDS,
     CONF_ADDRESS,
     CONF_MODEL,
     CONF_NETWORK_KEY,
-    CONF_POWER_UP_MODE,
-    DEFAULT_POWER_UP_MODE,
     DOMAIN,
     EFFECT_SCENE_INDEX,
     MODEL_A19,
     MODEL_ICONS,
-    POWER_UP_CIRCADIAN,
-    POWER_UP_NOTHING,
 )
+from .bulb import IlumiBulb, async_get_bulb
 from .effects import EFFECT_CANDLE, EFFECT_LIST, EFFECT_NAMES, EFFECTS
 from .manager import IlumiManager, Packet
 from .protocol import (
-    CMD_ENABLE_CIRCADIAN,
-    CMD_GET_ALARM_DATA,
-    CMD_GET_BULB_COLOR,
-    CMD_GET_DATE_TIME,
-    CMD_GET_DEVICE_INFO,
-    CMD_GET_HARDWARE_TYPE,
     candle_mode,
     circadian_frames,
-    describe_notification,
-    enable_circadian,
     normalize_for_bulb,
-    parse_clock_and_circadian,
     pattern_packets,
-    read_command,
     set_color,
-    set_date_time,
     start_pattern,
 )
 
@@ -125,8 +109,15 @@ async def async_setup_entry(
     """Set up one light per bulb sub-entry."""
     manager: IlumiManager = hass.data[DOMAIN]["manager"]
     for subentry_id, subentry in entry.subentries.items():
+        bulb = async_get_bulb(
+            hass,
+            manager,
+            subentry.data[CONF_ADDRESS],
+            entry.data[CONF_NETWORK_KEY],
+        )
         async_add_entities(
-            [IlumiLight(manager, entry, subentry)], config_subentry_id=subentry_id
+            [IlumiLight(manager, entry, subentry, bulb)],
+            config_subentry_id=subentry_id,
         )
 
     platform = entity_platform.async_get_current_platform()
@@ -164,14 +155,16 @@ class IlumiLight(LightEntity, RestoreEntity):
     _attr_effect_list = EFFECT_LIST
 
     def __init__(
-        self, manager: IlumiManager, entry: ConfigEntry, subentry: ConfigSubentry
+        self,
+        manager: IlumiManager,
+        entry: ConfigEntry,
+        subentry: ConfigSubentry,
+        bulb: IlumiBulb,
     ) -> None:
         self._manager = manager
+        self._bulb = bulb
         self._address: str = subentry.data[CONF_ADDRESS]
         self._network_key: int = entry.data[CONF_NETWORK_KEY]
-        self._power_up_mode: str = entry.options.get(
-            CONF_POWER_UP_MODE, DEFAULT_POWER_UP_MODE
-        )
         model: str = subentry.data.get(CONF_MODEL, MODEL_A19)
         self._attr_unique_id = format_mac(self._address)
         self._attr_icon = MODEL_ICONS.get(model)
@@ -268,27 +261,19 @@ class IlumiLight(LightEntity, RestoreEntity):
         if self._attr_available:
             return
         _LOGGER.debug(
-            "Ilumi bulb %s is back (power-up mode: %s)",
+            "Ilumi bulb %s is back (circadian mode wanted: %s)",
             self._address,
-            self._power_up_mode,
+            self._bulb.circadian,
         )
         self._attr_available = True
         self._attr_is_on = True
         self._attr_effect = None
         self._want_effect = None
         self._want_on = True
-        if self._power_up_mode == POWER_UP_NOTHING:
-            # The bulb is left as it starts, bright white.
-            self._attr_rgbw_color = POWER_UP_RGBW
-            self._attr_brightness = POWER_UP_BRIGHTNESS
-            self._want_rgbw = POWER_UP_RGBW
-            self._want_brightness = POWER_UP_BRIGHTNESS
+        if self._bulb.circadian:
+            # The bulb's own circadian mode takes over, after a check of its clock.
             self.async_write_ha_state()
-            return
-        if self._power_up_mode == POWER_UP_CIRCADIAN:
-            # The bulb's own circadian mode takes over, after its clock is set.
-            self.async_write_ha_state()
-            self.hass.async_create_task(self._async_start_circadian_after_power_up())
+            self.hass.async_create_task(self._async_circadian_after_power_up())
             return
         # The colour and brightness attributes keep their last "on" values,
         # also while the bulb was off, so they are what the bulb showed last.
@@ -300,41 +285,10 @@ class IlumiLight(LightEntity, RestoreEntity):
         self.async_write_ha_state()
         self.hass.async_create_task(self._async_restore_after_power_up())
 
-    async def _async_start_circadian_after_power_up(self) -> None:
-        """Start the circadian mode of a bulb that just got power.
-
-        The bulb is asked first. Its clock is only set when it is off by more
-        than a couple of minutes (or cannot be read), and the circadian mode
-        is only switched on when it is not on already.
-        """
-        key = self._network_key
+    async def _async_circadian_after_power_up(self) -> None:
+        """Bring back the circadian mode of a bulb that just got power."""
         try:
-            packets: list[Packet] = [
-                (lambda seq: read_command(key, seq, CMD_GET_DATE_TIME), True),
-                (lambda seq: read_command(key, seq, CMD_ENABLE_CIRCADIAN), True),
-            ]
-            answers = await self._manager.async_query(
-                self._address,
-                packets,
-                3.0,
-                expect={CMD_GET_DATE_TIME, CMD_ENABLE_CIRCADIAN},
-            )
-            circadian, clock = parse_clock_and_circadian(answers)
-            clock_ok = (
-                clock is not None
-                and abs(clock - int(time.time())) <= CLOCK_TOLERANCE_SECONDS
-            )
-            _LOGGER.debug(
-                "Ilumi bulb %s: clock %s (%s), circadian %s",
-                self._address,
-                clock,
-                "ok" if clock_ok else "will be set",
-                circadian,
-            )
-            if not clock_ok:
-                await self.async_sync_time()
-            if circadian is not True:
-                await self.async_set_circadian(True)
+            await self._bulb.async_ensure_circadian()
         except HomeAssistantError as err:
             _LOGGER.debug(
                 "Could not start the circadian mode of %s: %s", self._address, err
@@ -440,18 +394,11 @@ class IlumiLight(LightEntity, RestoreEntity):
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
-        key = self._network_key
-        now = int(time.time())
-        await self._manager.async_send(
-            self._address, [(lambda seq: set_date_time(key, seq, now), True)]
-        )
+        await self._bulb.async_sync_time()
 
     async def async_set_circadian(self, enabled: bool) -> None:
         """Switch the circadian mode of the bulb itself on or off."""
-        key = self._network_key
-        await self._manager.async_send(
-            self._address, [(lambda seq: enable_circadian(key, seq, enabled), True)]
-        )
+        await self._bulb.async_set_circadian(enabled)
 
     async def async_upload_day_profile(self, profile: list[dict[str, Any]]) -> None:
         """Store a colour profile for the whole day in the bulb and start it.
@@ -479,6 +426,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             ),
         ]
         await self._manager.async_send(self._address, packets)
+        self._bulb.async_set_known_circadian(False)
         self._attr_is_on = True
         self._want_on = True
         self._attr_effect = None
@@ -486,32 +434,5 @@ class IlumiLight(LightEntity, RestoreEntity):
         self.async_write_ha_state()
 
     async def async_read_status(self) -> None:
-        """Ask the bulb what it knows and show the answers as a notification.
-
-        Read only. It shows the model number, firmware, current colour, whether
-        the circadian mode is on, and the bulb's clock. Run it before and after
-        a power cut to see whether the clock keeps running (a battery).
-        """
-        key = self._network_key
-        commands = [
-            (CMD_GET_DEVICE_INFO, b""),
-            (CMD_GET_BULB_COLOR, b""),
-            (CMD_ENABLE_CIRCADIAN, b""),
-            (CMD_GET_DATE_TIME, b""),
-            (CMD_GET_HARDWARE_TYPE, b""),
-            (CMD_GET_ALARM_DATA, b"\x00"),
-        ]
-        packets: list[Packet] = [
-            (lambda seq, c=command, p=payload: read_command(key, seq, c, p), True)
-            for command, payload in commands
-        ]
-        answers = await self._manager.async_query(self._address, packets, 4.0)
-        lines = [describe_notification(a) for a in answers] or ["no answer from the bulb"]
-        report = "\n".join(f"- {line}" for line in lines)
-        _LOGGER.info("Status of Ilumi bulb %s:\n%s", self._address, report)
-        persistent_notification.async_create(
-            self.hass,
-            f"Time of this reading: {dt_util.now():%Y-%m-%d %H:%M:%S}\n\n{report}",
-            title=f"Ilumi status {self._address}",
-            notification_id=f"ilumi_status_{self._address}",
-        )
+        """Ask the bulb what it knows and show the answers as a notification."""
+        await self._bulb.async_read_status()

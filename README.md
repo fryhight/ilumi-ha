@@ -57,6 +57,12 @@ Several bulbs with the same effect do not run in step, each starts when its list
 
 **Parallel connections** (Ilumi entry, *Configure*): how many bulbs may be connected at the same time, 1 to 3. 1 is the default. 2 or 3 make scenes with many bulbs faster, but use more connection slots of your Bluetooth adapter or proxy.
 
+## Entities per bulb
+
+- Light.
+- Switch **Circadian mode**: the bulb's own day rhythm, brought back after a power cut.
+- Buttons **Set clock** and **Read status**.
+
 ## Services
 
 - `ilumi.sync_time`: set the clock inside the bulb.

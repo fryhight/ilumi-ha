@@ -73,10 +73,9 @@
     "step": {
       "init": {
         "title": "Ilumi settings",
-        "description": "What happens when a bulb gets power again, and how many bulbs may be connected at the same time. 1 connection is the gentlest for your Bluetooth adapter or proxy. 2 or 3 make scenes with many bulbs faster. Everything on the same adapter shares its connection slots (an ESPHome Bluetooth proxy has 3 by default), so with 3 other Bluetooth devices may find no free slot.",
+        "description": "How many bulbs may be connected at the same time. 1 is the gentlest for your Bluetooth adapter or proxy. 2 or 3 make scenes with many bulbs faster. Everything on the same adapter shares its connection slots (an ESPHome Bluetooth proxy has 3 by default), so with 3 other Bluetooth devices may find no free slot.",
         "data": {
-          "connections": "Parallel connections",
-          "power_up_mode": "When a bulb gets power"
+          "connections": "Parallel connections"
         }
       }
     }
