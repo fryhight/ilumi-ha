@@ -20,7 +20,9 @@ CMD_TURN_ON = 4
 CMD_TURN_OFF = 5
 CMD_SET_COLOR_PATTERN = 7
 CMD_START_COLOR_PATTERN = 8
+CMD_SET_DATE_TIME = 12
 CMD_CANDLE_MODE = 35
+CMD_ENABLE_CIRCADIAN = 42
 CMD_DATA_CHUNK = 52
 CMD_COMMISSION_WITH_ID = 58
 
@@ -149,3 +151,72 @@ def normalize_for_bulb(rgbw, brightness):
     r, g, b, w = ((c * 255 + scale // 2) // scale for c in (r, g, b, w))
     level = max(1, min(255, (_clamp(brightness) * scale + 127) // 255))
     return r, g, b, w, level
+
+
+def set_date_time(network_key: int, seq: int, timestamp: int) -> bytes:
+    """SET_DATE_TIME: set the clock inside the bulb (Unix time, UTC)."""
+    return pack_header(network_key, seq, CMD_SET_DATE_TIME) + struct.pack(
+        "<I", int(timestamp) & 0xFFFFFFFF
+    )
+
+
+def enable_circadian(network_key: int, seq: int, enabled: bool) -> bytes:
+    """ENABLE_CIRCADIAN: switch the bulb's own circadian mode on or off."""
+    return pack_header(network_key, seq, CMD_ENABLE_CIRCADIAN) + struct.pack(
+        "<B", 1 if enabled else 0
+    )
+
+
+def circadian_frames(profile: dict[str, tuple[int, int, int]], now_seconds: int):
+    """Turn a day profile into the frames of a repeating 24 hour pattern.
+
+    profile maps "HH:MM" to an (r, g, b) colour. Same logic as the SDK's
+    upload_circadian_profile: the list starts at "now", so the bulb fades
+    towards the next point of the day first and then goes round the clock.
+    Returns (start_colour, frames). start_colour is the colour that applies
+    at "now". Every frame fades for as long as it takes to reach its point
+    from the one before.
+
+    The SDK's pattern is shorter than a day by the time that has passed since
+    the current point, so its loop would start a little earlier every day.
+    Here the last frame therefore holds its colour for that time, which makes
+    the whole loop exactly 24 hours.
+    """
+    if not profile:
+        raise ValueError("The profile is empty")
+    day = 24 * 3600
+    points = []
+    for key in sorted(profile):
+        hours, minutes = key.split(":")
+        points.append((int(hours) * 3600 + int(minutes) * 60, profile[key]))
+    current = -1
+    for index, (at, _colour) in enumerate(points):
+        if at <= now_seconds:
+            current = index
+        else:
+            break
+    if current == -1:
+        current = len(points) - 1  # before the first point: the last one of yesterday
+    count = len(points)
+    frames = []
+    for step in range(count):
+        index = (current + 1 + step) % count
+        at, (r, g, b) = points[index]
+        if step == 0:
+            start = now_seconds
+        else:
+            start = points[(index - 1) % count][0]
+        duration = at - start if at > start else day - start + at
+        frames.append(
+            {
+                "r": r,
+                "g": g,
+                "b": b,
+                "w": 0,
+                "brightness": 255,
+                "sustain_ms": 0,
+                "transit_ms": duration * 1000,
+            }
+        )
+    frames[-1]["sustain_ms"] = ((now_seconds - points[current][0]) % day) * 1000
+    return points[current][1], frames

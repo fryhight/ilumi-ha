@@ -41,6 +41,8 @@ SETUP_GROUP_ID = 1
 
 # Place in the bulb where the effect is stored, the SDK uses 4 as well.
 EFFECT_SCENE_INDEX = 4
+# Place for the day profile (circadian pattern), the SDK uses 1 as well.
+CIRCADIAN_SCENE_INDEX = 1
 # Pauses while a colour pattern is uploaded in chunks, taken from the SDK.
 CHUNK_GAP_SECONDS = 0.05
 CHUNK_DONE_SECONDS = 0.5

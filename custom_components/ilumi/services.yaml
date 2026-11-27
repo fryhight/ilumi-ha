@@ -1,0 +1,29 @@
+sync_time:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+
+set_circadian:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    enabled:
+      required: true
+      default: true
+      selector:
+        boolean:
+
+upload_day_profile:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    profile:
+      required: true
+      example: '[{"time": "07:00", "color": "FFD7A0"}, {"time": "22:00", "color": "FF7A00"}]'
+      selector:
+        object:

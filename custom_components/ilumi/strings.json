@@ -79,5 +79,31 @@
         }
       }
     }
+  },
+  "services": {
+    "sync_time": {
+      "name": "Set bulb clock",
+      "description": "Sets the clock inside the bulb to the current time. The bulb needs it for its own schedule and has to be set again after a power loss."
+    },
+    "set_circadian": {
+      "name": "Bulb circadian mode",
+      "description": "Switches the circadian mode built into the bulb on or off.",
+      "fields": {
+        "enabled": {
+          "name": "Enabled",
+          "description": "On to switch the mode on, off to switch it off."
+        }
+      }
+    },
+    "upload_day_profile": {
+      "name": "Store day profile",
+      "description": "Stores a colour profile for the whole day in the bulb. The bulb fades from point to point by itself and repeats every 24 hours. Upload it again after a power loss.",
+      "fields": {
+        "profile": {
+          "name": "Profile",
+          "description": "List of points, each with a time (HH:MM) and a colour (RRGGBB), for example [{\"time\": \"07:00\", \"color\": \"FFD7A0\"}]. At most 24 points."
+        }
+      }
+    }
   }
 }

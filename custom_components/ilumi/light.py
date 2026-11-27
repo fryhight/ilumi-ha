@@ -4,7 +4,11 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 import logging
+import re
+import time
 from typing import Any
+
+import voluptuous as vol
 
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
@@ -21,16 +25,20 @@ from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import (
     CONNECTION_BLUETOOTH,
     DeviceInfo,
     format_mac,
 )
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    CIRCADIAN_SCENE_INDEX,
     CONF_ADDRESS,
     CONF_MODEL,
     CONF_NETWORK_KEY,
@@ -43,9 +51,12 @@ from .effects import EFFECT_CANDLE, EFFECT_LIST, EFFECT_NAMES, EFFECTS
 from .manager import IlumiManager, Packet
 from .protocol import (
     candle_mode,
+    circadian_frames,
+    enable_circadian,
     normalize_for_bulb,
     pattern_packets,
     set_color,
+    set_date_time,
     start_pattern,
 )
 
@@ -66,6 +77,30 @@ PRESENCE_CHECK_SECONDS = 15
 
 PARALLEL_UPDATES = 0  # commands to different bulbs may run at the same time
 
+SERVICE_SYNC_TIME = "sync_time"
+SERVICE_SET_CIRCADIAN = "set_circadian"
+SERVICE_UPLOAD_PROFILE = "upload_day_profile"
+ATTR_ENABLED = "enabled"
+ATTR_PROFILE = "profile"
+_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
+
+
+def _hex_to_rgb(value: str) -> tuple[int, int, int]:
+    """Convert "RRGGBB" or "#RRGGBB" to an (r, g, b) tuple."""
+    match = _COLOR_RE.match(str(value).strip())
+    if match is None:
+        raise vol.Invalid(f"{value!r} is not a colour like FFA700")
+    number = int(match.group(1), 16)
+    return (number >> 16) & 255, (number >> 8) & 255, number & 255
+
+
+_PROFILE_POINT = vol.Schema(
+    {
+        vol.Required("time"): cv.time,
+        vol.Required("color"): vol.All(cv.string, _hex_to_rgb),
+    }
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -78,6 +113,25 @@ async def async_setup_entry(
         async_add_entities(
             [IlumiLight(manager, entry, subentry)], config_subentry_id=subentry_id
         )
+
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_SYNC_TIME, {}, "async_sync_time"
+    )
+    platform.async_register_entity_service(
+        SERVICE_SET_CIRCADIAN,
+        {vol.Required(ATTR_ENABLED): cv.boolean},
+        "async_set_circadian",
+    )
+    platform.async_register_entity_service(
+        SERVICE_UPLOAD_PROFILE,
+        {
+            vol.Required(ATTR_PROFILE): vol.All(
+                cv.ensure_list, [_PROFILE_POINT], vol.Length(min=1, max=24)
+            )
+        },
+        "async_upload_day_profile",
+    )
 
 
 class IlumiLight(LightEntity, RestoreEntity):
@@ -307,3 +361,50 @@ class IlumiLight(LightEntity, RestoreEntity):
                 self._attr_rgbw_color = rgbw
                 self._attr_brightness = brightness
             self.async_write_ha_state()
+
+    async def async_sync_time(self) -> None:
+        """Set the clock inside the bulb to the current time."""
+        key = self._network_key
+        now = int(time.time())
+        await self._manager.async_send(
+            self._address, [(lambda seq: set_date_time(key, seq, now), True)]
+        )
+
+    async def async_set_circadian(self, enabled: bool) -> None:
+        """Switch the circadian mode of the bulb itself on or off."""
+        key = self._network_key
+        await self._manager.async_send(
+            self._address, [(lambda seq: enable_circadian(key, seq, enabled), True)]
+        )
+
+    async def async_upload_day_profile(self, profile: list[dict[str, Any]]) -> None:
+        """Store a colour profile for the whole day in the bulb and start it.
+
+        The bulb fades from point to point and repeats every 24 hours. It
+        starts at the current time of day. A power loss restarts the pattern
+        from the point it was started with, so upload it again after that.
+        """
+        key = self._network_key
+        by_time = {
+            f"{point['time'].hour:02d}:{point['time'].minute:02d}": point["color"]
+            for point in profile
+        }
+        local = dt_util.now()
+        now_seconds = local.hour * 3600 + local.minute * 60 + local.second
+        start, frames = circadian_frames(by_time, now_seconds)
+        r, g, b = start
+        packets: list[Packet] = [
+            (lambda seq: set_color(key, seq, r, g, b, 0, 255), True),
+            (
+                lambda seq: pattern_packets(
+                    key, seq, CIRCADIAN_SCENE_INDEX, frames, 255, 255, 1
+                ),
+                True,
+            ),
+        ]
+        await self._manager.async_send(self._address, packets)
+        self._attr_is_on = True
+        self._want_on = True
+        self._attr_effect = None
+        self._want_effect = None
+        self.async_write_ha_state()
