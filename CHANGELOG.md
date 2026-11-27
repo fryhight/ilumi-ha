@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+**New**
+- **Last colour on power-up:** when a bulb gets power again (for example from a wall switch), the integration sends it the colour and brightness it had before, as soon as the connection is up. Before, the bulb stayed on bright white until Adaptive Lighting or a scene changed it. A short white flash while the bulb connects remains, because Bluetooth needs a few seconds. A bulb that never had a colour still starts white. Adaptive Lighting corrects the colour to the current time of day afterwards.
+
 ## 0.6.1
 
 **Fixed**

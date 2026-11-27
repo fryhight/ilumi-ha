@@ -52,8 +52,9 @@ from .protocol import (
 _LOGGER = logging.getLogger(__name__)
 
 # What a bulb shows when it gets power: bright white, no startup animation
-# once it is set up. Home Assistant adopts this state when the bulb comes
-# back, so Adaptive Lighting sees an "on" light and sets the right colour.
+# once it is set up. Home Assistant adopts "on" when the bulb comes back, so
+# Adaptive Lighting sees an "on" light. The integration also sends the last
+# known colour; white is only used for a bulb that never had one.
 POWER_UP_RGBW = (0, 0, 0, 255)
 POWER_UP_BRIGHTNESS = 255
 
@@ -184,21 +185,40 @@ class IlumiLight(LightEntity, RestoreEntity):
         """First advertisement after the bulb was gone: it just got power.
 
         A bulb that starts up is on and bright white, whatever it showed
-        before, so Home Assistant takes over that state.
+        before. Home Assistant takes over "on" and sends the colour and
+        brightness the bulb had before it lost power, as soon as the
+        connection is up. Adaptive Lighting then corrects it to the current
+        value of the day. A bulb that has never been used starts with white.
         """
         if self._attr_available:
             return
-        _LOGGER.debug("Ilumi bulb %s is back, assuming it starts up white", self._address)
+        _LOGGER.debug(
+            "Ilumi bulb %s is back, restoring its last colour", self._address
+        )
         self._attr_available = True
         self._attr_is_on = True
-        self._attr_rgbw_color = POWER_UP_RGBW
-        self._attr_brightness = POWER_UP_BRIGHTNESS
+        # The colour and brightness attributes keep their last "on" values,
+        # also while the bulb was off, so they are what the bulb showed last.
+        if self._attr_rgbw_color is None or self._attr_brightness is None:
+            self._attr_rgbw_color = POWER_UP_RGBW
+            self._attr_brightness = POWER_UP_BRIGHTNESS
         self._want_on = True
-        self._want_rgbw = POWER_UP_RGBW
-        self._want_brightness = POWER_UP_BRIGHTNESS
+        self._want_rgbw = self._attr_rgbw_color  # type: ignore[assignment]
+        self._want_brightness = self._attr_brightness
         self._attr_effect = None
         self._want_effect = None
         self.async_write_ha_state()
+        self.hass.async_create_task(self._async_restore_after_power_up())
+
+    async def _async_restore_after_power_up(self) -> None:
+        """Send the last colour to a bulb that just got power."""
+        try:
+            await self._async_sync()
+        except HomeAssistantError as err:
+            # The bulb may not be connectable yet. It stays on white then.
+            _LOGGER.debug(
+                "Could not restore the last colour of %s: %s", self._address, err
+            )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on, optionally with colour and brightness."""
