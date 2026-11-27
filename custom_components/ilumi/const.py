@@ -29,6 +29,8 @@ POWER_UP_RESTORE = "restore"  # send the last colour
 POWER_UP_CIRCADIAN = "circadian"  # set the clock, start the bulb's circadian mode
 POWER_UP_NOTHING = "nothing"  # leave the bulb as it starts
 DEFAULT_POWER_UP_MODE = POWER_UP_RESTORE
+# A bulb clock that differs from the real time by more than this is set again.
+CLOCK_TOLERANCE_SECONDS = 120
 # Option: how many bulbs may be connected at the same time.
 CONF_CONNECTIONS = "connections"
 DEFAULT_CONNECTIONS = 1

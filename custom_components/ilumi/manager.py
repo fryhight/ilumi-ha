@@ -123,11 +123,17 @@ class IlumiManager:
             slot.pending -= 1
 
     async def async_query(
-        self, address: str, packets: list[Packet], wait_seconds: float = 3.0
+        self,
+        address: str,
+        packets: list[Packet],
+        wait_seconds: float = 3.0,
+        expect: set[int] | None = None,
     ) -> list[bytes]:
         """Send packets and return the notifications the bulb answers with.
 
-        Used for read commands. The answers are returned as raw bytes.
+        Used for read commands. The answers are returned as raw bytes. With
+        expect (a set of command numbers) it returns as soon as an answer for
+        each of them has arrived, otherwise after wait_seconds.
         """
         slot = self._pick_slot(address)
         slot.pending += 1
@@ -136,7 +142,12 @@ class IlumiManager:
                 slot.captured = []
                 try:
                     await self._async_send_locked(slot, address, packets)
-                    await asyncio.sleep(wait_seconds)
+                    waited = 0.0
+                    while waited < wait_seconds:
+                        if expect and expect <= {a[0] for a in slot.captured if a}:
+                            break
+                        await asyncio.sleep(0.1)
+                        waited += 0.1
                     return list(slot.captured)
                 finally:
                     slot.captured = None

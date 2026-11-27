@@ -48,7 +48,11 @@ Cut the power and switch on again. If the mode is still on, it is stored in the 
 
 Integration settings > Configure > "When a bulb gets power": choose "Set the
 clock and start the bulb's circadian mode". Switch the bulb off and on with the
-wall switch and watch the colour.
+wall switch and watch the colour. The bulb is read first: the clock is only set
+when it is more than 2 minutes off (or unreadable), and the circadian mode only
+switched on when it is off. If the clock line of step 1 looks odd (the layout is a
+guess), the clock is simply set every time, which does no harm. Send me the
+status text and I fix the reading.
 
 ## 5. Own day profile (optional)
 

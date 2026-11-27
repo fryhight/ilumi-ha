@@ -264,3 +264,23 @@ def describe_notification(data: bytes) -> str:
     except struct.error:
         pass
     return f"command {command}: {raw}"
+
+
+def parse_clock_and_circadian(answers):
+    """Pick the bulb's clock and circadian state out of its answers.
+
+    Returns (circadian_on, clock). Each is None when no usable answer came.
+    The clock layout (seconds since 1970 as a uint32 right after the 4 byte
+    answer header) is a guess until it is seen on a real bulb; a value that
+    is not a plausible date is treated as no answer.
+    """
+    circadian = None
+    clock = None
+    for data in answers:
+        if len(data) >= 5 and data[0] == CMD_ENABLE_CIRCADIAN:
+            circadian = bool(data[4])
+        elif len(data) >= 8 and data[0] == CMD_GET_DATE_TIME:
+            stamp = struct.unpack("<I", data[4:8])[0]
+            if 946_684_800 <= stamp <= 4_102_444_800:  # years 2000 to 2100
+                clock = stamp
+    return circadian, clock

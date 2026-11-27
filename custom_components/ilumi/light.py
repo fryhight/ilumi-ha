@@ -39,6 +39,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     CIRCADIAN_SCENE_INDEX,
+    CLOCK_TOLERANCE_SECONDS,
     CONF_ADDRESS,
     CONF_MODEL,
     CONF_NETWORK_KEY,
@@ -65,6 +66,7 @@ from .protocol import (
     describe_notification,
     enable_circadian,
     normalize_for_bulb,
+    parse_clock_and_circadian,
     pattern_packets,
     read_command,
     set_color,
@@ -299,10 +301,40 @@ class IlumiLight(LightEntity, RestoreEntity):
         self.hass.async_create_task(self._async_restore_after_power_up())
 
     async def _async_start_circadian_after_power_up(self) -> None:
-        """Set the clock of a bulb that just got power, then start its circadian mode."""
+        """Start the circadian mode of a bulb that just got power.
+
+        The bulb is asked first. Its clock is only set when it is off by more
+        than a couple of minutes (or cannot be read), and the circadian mode
+        is only switched on when it is not on already.
+        """
+        key = self._network_key
         try:
-            await self.async_sync_time()
-            await self.async_set_circadian(True)
+            packets: list[Packet] = [
+                (lambda seq: read_command(key, seq, CMD_GET_DATE_TIME), True),
+                (lambda seq: read_command(key, seq, CMD_ENABLE_CIRCADIAN), True),
+            ]
+            answers = await self._manager.async_query(
+                self._address,
+                packets,
+                3.0,
+                expect={CMD_GET_DATE_TIME, CMD_ENABLE_CIRCADIAN},
+            )
+            circadian, clock = parse_clock_and_circadian(answers)
+            clock_ok = (
+                clock is not None
+                and abs(clock - int(time.time())) <= CLOCK_TOLERANCE_SECONDS
+            )
+            _LOGGER.debug(
+                "Ilumi bulb %s: clock %s (%s), circadian %s",
+                self._address,
+                clock,
+                "ok" if clock_ok else "will be set",
+                circadian,
+            )
+            if not clock_ok:
+                await self.async_sync_time()
+            if circadian is not True:
+                await self.async_set_circadian(True)
         except HomeAssistantError as err:
             _LOGGER.debug(
                 "Could not start the circadian mode of %s: %s", self._address, err
