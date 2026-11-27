@@ -27,3 +27,9 @@ upload_day_profile:
       example: '[{"time": "07:00", "color": "FFD7A0"}, {"time": "22:00", "color": "FF7A00"}]'
       selector:
         object:
+
+read_status:
+  target:
+    entity:
+      integration: ilumi
+      domain: light

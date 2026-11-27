@@ -43,6 +43,11 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_ADDRESS,
     CONF_CONNECTIONS,
+    CONF_POWER_UP_MODE,
+    DEFAULT_POWER_UP_MODE,
+    POWER_UP_CIRCADIAN,
+    POWER_UP_NOTHING,
+    POWER_UP_RESTORE,
     CONF_MODEL,
     CONF_NETWORK_KEY,
     CONF_NODE_ID,
@@ -168,11 +173,35 @@ class IlumiOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(
-                data={CONF_CONNECTIONS: int(user_input[CONF_CONNECTIONS])}
+                data={
+                    CONF_CONNECTIONS: int(user_input[CONF_CONNECTIONS]),
+                    CONF_POWER_UP_MODE: user_input[CONF_POWER_UP_MODE],
+                }
             )
         current = self.config_entry.options.get(CONF_CONNECTIONS, DEFAULT_CONNECTIONS)
+        power_up = self.config_entry.options.get(
+            CONF_POWER_UP_MODE, DEFAULT_POWER_UP_MODE
+        )
         schema = vol.Schema(
             {
+                vol.Required(CONF_POWER_UP_MODE, default=power_up): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(
+                                value=POWER_UP_RESTORE, label="Send the last colour"
+                            ),
+                            SelectOptionDict(
+                                value=POWER_UP_CIRCADIAN,
+                                label="Set the clock and start the bulb's circadian mode",
+                            ),
+                            SelectOptionDict(
+                                value=POWER_UP_NOTHING,
+                                label="Do nothing (bulb starts white)",
+                            ),
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
                 vol.Required(CONF_CONNECTIONS, default=str(current)): SelectSelector(
                     SelectSelectorConfig(
                         options=[

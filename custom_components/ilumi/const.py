@@ -23,6 +23,12 @@ CHAR_UUID = "f000f0c1-0451-4000-b000-000000000000"
 # The connection is dropped this long after the last command so that the
 # Bluetooth proxy slot is free again for other devices.
 IDLE_DISCONNECT_SECONDS = 6
+# Option: what happens when a bulb gets power again.
+CONF_POWER_UP_MODE = "power_up_mode"
+POWER_UP_RESTORE = "restore"  # send the last colour
+POWER_UP_CIRCADIAN = "circadian"  # set the clock, start the bulb's circadian mode
+POWER_UP_NOTHING = "nothing"  # leave the bulb as it starts
+DEFAULT_POWER_UP_MODE = POWER_UP_RESTORE
 # Option: how many bulbs may be connected at the same time.
 CONF_CONNECTIONS = "connections"
 DEFAULT_CONNECTIONS = 1

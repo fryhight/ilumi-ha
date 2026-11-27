@@ -73,9 +73,10 @@
     "step": {
       "init": {
         "title": "Ilumi settings",
-        "description": "How many bulbs may be connected at the same time. 1 is the gentlest for your Bluetooth adapter or proxy. 2 or 3 make scenes with many bulbs faster. Everything on the same adapter shares its connection slots (an ESPHome Bluetooth proxy has 3 by default), so with 3 other Bluetooth devices may find no free slot.",
+        "description": "What happens when a bulb gets power again, and how many bulbs may be connected at the same time. 1 connection is the gentlest for your Bluetooth adapter or proxy. 2 or 3 make scenes with many bulbs faster. Everything on the same adapter shares its connection slots (an ESPHome Bluetooth proxy has 3 by default), so with 3 other Bluetooth devices may find no free slot.",
         "data": {
-          "connections": "Parallel connections"
+          "connections": "Parallel connections",
+          "power_up_mode": "When a bulb gets power"
         }
       }
     }
@@ -104,6 +105,10 @@
           "description": "List of points, each with a time (HH:MM) and a colour (RRGGBB), for example [{\"time\": \"07:00\", \"color\": \"FFD7A0\"}]. At most 24 points."
         }
       }
+    },
+    "read_status": {
+      "name": "Read bulb status",
+      "description": "Asks the bulb for its model number, firmware, colour, circadian state and clock and shows the answers as a notification. It only reads and changes nothing."
     }
   }
 }

@@ -21,8 +21,13 @@ CMD_TURN_OFF = 5
 CMD_SET_COLOR_PATTERN = 7
 CMD_START_COLOR_PATTERN = 8
 CMD_SET_DATE_TIME = 12
+CMD_GET_DATE_TIME = 13
+CMD_GET_BULB_COLOR = 16
 CMD_CANDLE_MODE = 35
+CMD_GET_DEVICE_INFO = 40
 CMD_ENABLE_CIRCADIAN = 42
+CMD_GET_HARDWARE_TYPE = 70
+CMD_GET_ALARM_DATA = 75
 CMD_DATA_CHUNK = 52
 CMD_COMMISSION_WITH_ID = 58
 
@@ -220,3 +225,42 @@ def circadian_frames(profile: dict[str, tuple[int, int, int]], now_seconds: int)
         )
     frames[-1]["sustain_ms"] = ((now_seconds - points[current][0]) % day) * 1000
     return points[current][1], frames
+
+
+def read_command(network_key: int, seq: int, command: int, payload: bytes = b"") -> bytes:
+    """A command that only asks the bulb for something (header plus payload)."""
+    return pack_header(network_key, seq, command) + payload
+
+
+def describe_notification(data: bytes) -> str:
+    """Turn an answer of a bulb into one readable line.
+
+    Only the answers the SDK documents are decoded. Everything else is shown
+    as hex, so that its layout can be worked out from a real bulb.
+    """
+    if len(data) < 4:
+        return f"short answer: {data.hex()}"
+    command = data[0]
+    raw = data.hex()
+    try:
+        if command == CMD_GET_DEVICE_INFO and len(data) >= 14:
+            fw, boot, commission, model, reset, ble = struct.unpack("<HHBBHH", data[4:14])
+            return (
+                f"device info: firmware {fw}, bootloader {boot}, commission status "
+                f"{commission}, MODEL NUMBER {model}, reset reason {reset}, "
+                f"BLE stack {ble}  [{raw}]"
+            )
+        if command == CMD_GET_BULB_COLOR and len(data) >= 9:
+            r, g, b, w, level = data[4:9]
+            return f"colour: r={r} g={g} b={b} w={w} brightness={level}  [{raw}]"
+        if command == CMD_ENABLE_CIRCADIAN and len(data) >= 5:
+            return f"circadian mode: {'on' if data[4] else 'off'}  [{raw}]"
+        if command == CMD_GET_DATE_TIME and len(data) >= 8:
+            stamp = struct.unpack("<I", data[4:8])[0]
+            return (
+                f"clock (layout is a guess, seconds since 1970 = {stamp}): "
+                f"{raw}"
+            )
+    except struct.error:
+        pass
+    return f"command {command}: {raw}"

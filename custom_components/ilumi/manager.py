@@ -45,10 +45,6 @@ PacketFactory = Callable[[int], "bytes | list[bytes]"]
 Packet = tuple[PacketFactory, bool]  # (factory, write_with_response)
 
 
-def _ignore_notification(_sender: Any, _data: bytearray) -> None:
-    """The SDK subscribes to notifications, so we do too. Content is unused."""
-
-
 class _Slot:
     """One connection that serves one bulb at a time."""
 
@@ -58,6 +54,8 @@ class _Slot:
         self.address: str | None = None
         self.idle_cancel: CALLBACK_TYPE | None = None
         self.pending = 0  # sends that wait for or hold this slot
+        # While a query runs, the notifications of the bulb are collected here.
+        self.captured: list[bytes] | None = None
 
 
 class IlumiManager:
@@ -123,6 +121,32 @@ class IlumiManager:
                 await self._async_send_locked(slot, address, packets)
         finally:
             slot.pending -= 1
+
+    async def async_query(
+        self, address: str, packets: list[Packet], wait_seconds: float = 3.0
+    ) -> list[bytes]:
+        """Send packets and return the notifications the bulb answers with.
+
+        Used for read commands. The answers are returned as raw bytes.
+        """
+        slot = self._pick_slot(address)
+        slot.pending += 1
+        try:
+            async with slot.lock:
+                slot.captured = []
+                try:
+                    await self._async_send_locked(slot, address, packets)
+                    await asyncio.sleep(wait_seconds)
+                    return list(slot.captured)
+                finally:
+                    slot.captured = None
+        finally:
+            slot.pending -= 1
+
+    def _on_notification(self, slot: _Slot, data: bytearray) -> None:
+        """Keep what a bulb sends while a query is waiting for answers."""
+        if slot.captured is not None:
+            slot.captured.append(bytes(data))
 
     async def _async_send_locked(
         self, slot: _Slot, address: str, packets: list[Packet]
@@ -199,7 +223,9 @@ class IlumiManager:
             max_attempts=3,
         )
         try:
-            await client.start_notify(CHAR_UUID, _ignore_notification)
+            await client.start_notify(
+                CHAR_UUID, lambda _sender, data: self._on_notification(slot, data)
+            )
         except (BleakError, asyncio.TimeoutError, OSError) as err:
             _LOGGER.debug("Could not subscribe to notifications on %s: %s", address, err)
         slot.client = client

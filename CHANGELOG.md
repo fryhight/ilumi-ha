@@ -4,9 +4,11 @@
 
 **New**
 - **Last colour on power-up:** when a bulb gets power again (for example from a wall switch), the integration sends it the colour and brightness it had before, as soon as the connection is up. Before, the bulb stayed on bright white until Adaptive Lighting or a scene changed it. A short white flash while the bulb connects remains, because Bluetooth needs a few seconds. A bulb that never had a colour still starts white. Adaptive Lighting corrects the colour to the current time of day afterwards.
+- **Setting "When a bulb gets power"** (Configure): send the last colour (default), set the clock and start the bulb's own circadian mode, or do nothing.
 - **Services for the bulb's own functions** (ported from the ilumi-sdk, not yet tried on a real bulb):
   - `ilumi.sync_time` sets the clock inside the bulb.
   - `ilumi.set_circadian` switches the bulb's own circadian mode on or off.
+  - `ilumi.read_status` reads the bulb (model number, firmware, colour, circadian state, clock) and shows the answers as a notification. It changes nothing.
   - `ilumi.upload_day_profile` stores a colour profile for the whole day in the bulb (a list of `time` and `color`, e.g. `[{"time": "07:00", "color": "FFD7A0"}]`). The bulb fades between the points by itself and repeats every 24 hours, with a loop of exactly 24 hours. A power loss restarts the pattern, so upload it again after that.
 
 ## 0.6.1
