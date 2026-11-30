@@ -201,6 +201,9 @@ async def async_setup_entry(
     )
 
 
+# Wait this long after a power-up before asking the bulb for its alarms.
+ALARM_READ_DELAY_SECONDS = 10
+
 _WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 
@@ -287,6 +290,7 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
             )
         )
+        self.hass.async_create_task(self._async_read_alarms_later(30))
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -313,6 +317,19 @@ class IlumiLight(LightEntity, RestoreEntity):
                 self._attr_brightness or 255,
             )
         self._async_show_circadian()
+        if getattr(self, "entity_id", None):
+            self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The alarms the bulb holds (local time), once they have been read."""
+        alarms = self._bulb.alarms
+        if alarms is None:
+            return {}
+        return {
+            "alarms": alarms
+            or "none",
+        }
 
     @callback
     def _async_show_circadian(self) -> None:
@@ -388,6 +405,14 @@ class IlumiLight(LightEntity, RestoreEntity):
         self.async_write_ha_state()
         self.hass.async_create_task(self._async_restore_after_power_up())
 
+    async def _async_read_alarms_later(self, delay: float) -> None:
+        """Read the alarms of the bulb a little later (the bulb may be away)."""
+        await asyncio.sleep(delay)
+        try:
+            await self._bulb.async_read_alarms()
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not read the alarms of %s: %s", self._address, err)
+
     async def _async_circadian_after_power_up(self) -> None:
         """Bring back the circadian mode of a bulb that just got power."""
         try:
@@ -396,6 +421,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             _LOGGER.debug(
                 "Could not start the circadian mode of %s: %s", self._address, err
             )
+        await self._async_read_alarms_later(ALARM_READ_DELAY_SECONDS)
 
     async def _async_restore_after_power_up(self) -> None:
         """Send the last colour to a bulb that just got power."""
@@ -406,6 +432,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             _LOGGER.debug(
                 "Could not restore the last colour of %s: %s", self._address, err
             )
+        await self._async_read_alarms_later(ALARM_READ_DELAY_SECONDS)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on, optionally with colour and brightness."""

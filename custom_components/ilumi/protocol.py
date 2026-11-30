@@ -427,3 +427,31 @@ def parse_clock_and_circadian(answers):
             if 946_684_800 <= stamp <= 4_102_444_800:  # years 2000 to 2100
                 clock = stamp
     return circadian, clock
+
+
+def from_bcd(value: int) -> int:
+    """Binary coded decimal back to a number: 0x14 becomes 14."""
+    return ((value >> 4) * 10) + (value & 0x0F)
+
+
+def parse_alarm_answers(answers, slots: int):
+    """Turn the answers to GET_ALARM_DATA (one request per slot, in order).
+
+    Returns a list with one entry per slot: None for an empty slot, else
+    (action_idx, hour_utc, minute_utc, days_mask). An empty slot answers with
+    command 75 (deadbeef); a used slot with command 66 (16 bytes, the alarm
+    is at bytes 4, 5, 8, 9 and 13 of the answer) followed by command 67.
+    Layout read from a real bulb: kind 02, action, minute and hour as BCD in
+    UTC, days mask. Returns None when the answers do not fit the slots.
+    """
+    found = []
+    for data in answers:
+        if not data:
+            continue
+        if data[0] == CMD_GET_ALARM_DATA:
+            found.append(None)
+        elif data[0] == 66 and len(data) >= 18:
+            found.append(
+                (data[9], from_bcd(data[13]), from_bcd(data[12]), data[17] & 0x7F)
+            )
+    return found if len(found) == slots else None

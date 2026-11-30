@@ -53,6 +53,7 @@ power-up. Setting the default action to `0xFF` and deleting the action
 - `SET_DAILY_ALARM` (command 9): `alarm index, action index, hour, minute, weekday mask`. Hour and minute are **BCD** and in **UTC** (the bulb has no time zone). Mask: Sunday = 1, Monday = 2, ... Saturday = 64, 127 = every day.
 - Tested on a real bulb: with the plain number format (`0e 11` for 14:17) nothing happens, with BCD (`14 17`) the action ran on the minute (lamp changed to the stored colour).
 - The alarm runs a stored action (command 50, same format as the start action, with the 6-byte command header). The integration uses action 20 + alarm slot.
+- Read: command 75 with the slot. Empty slot: command 75 answer `deadbeef`. Used slot: command 66 (16 bytes: `4b001400 | kind(02) action 00 20 | minute(BCD) hour(BCD) 00 20 | ?? mask 00 00`) and command 67 (same in every answer). Example: alarm at 14:36 UTC, every day, action 20: `4b00140002140020361400200e7f0000`. One byte before the mask (0a, 0e) is not understood.
 - Delete: command 14 (one, payload = index) and 15 (all). Read: command 75 with the index; empty memory answers `deadbeef`.
 - Local midnight crosses the UTC date: Monday 00:30 in Germany in winter is Sunday 23:30 UTC, so the weekday mask is turned as well.
 - Not tried: calendar events (command 10, one time).

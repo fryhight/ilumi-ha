@@ -38,6 +38,7 @@ from .protocol import (
     default_action,
     delete_alarm,
     delete_all_alarms,
+    parse_alarm_answers,
     normalize_for_bulb,
     set_daily_alarm,
     start_action_packets,
@@ -49,6 +50,46 @@ from .protocol import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+_DAY_NAMES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def alarms_to_local(parsed: list) -> list[dict]:
+    """Turn what the bulb reported (UTC, Sunday=1 mask) into local time and weekdays."""
+    now = dt_util.now()
+    result = []
+    for slot, entry in enumerate(parsed):
+        if entry is None:
+            continue
+        action, hour, minute, mask = entry
+        days: set[int] = set()
+        local_time = None
+        for bit in range(7):
+            if not mask & (1 << bit):
+                continue
+            utc_weekday = (bit - 1) % 7  # bit 0 is Sunday; Monday is 0 here
+            today = dt_util.utcnow()
+            day = today.date() + datetime.timedelta(
+                days=(utc_weekday - today.weekday()) % 7
+            )
+            utc = datetime.datetime.combine(
+                day, datetime.time(hour % 24, minute % 60), tzinfo=datetime.timezone.utc
+            )
+            local = dt_util.as_local(utc)
+            local_time = local
+            days.add(local.weekday())
+        if local_time is None:
+            continue
+        result.append(
+            {
+                "slot": slot,
+                "time": f"{local_time:%H:%M}",
+                "days": [_DAY_NAMES[d] for d in sorted(days)],
+                "action": action,
+            }
+        )
+    return result
 
 
 class IlumiBulb:
@@ -71,6 +112,9 @@ class IlumiBulb:
         # What the bulb starts with after a power cut, as far as we know.
         self._start_kind: tuple | None = None
         self._start_generation = 0
+
+    # What the bulb reported as its alarms (local time); None = not read yet.
+    alarms: list[dict] | None = None
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -194,6 +238,25 @@ class IlumiBulb:
             ),
         ]
         await self.manager.async_send(self.address, packets)
+        await self.async_read_alarms()
+
+    async def async_read_alarms(self) -> list[dict] | None:
+        """Ask the bulb which alarms it holds and remember them (local time)."""
+        key = self.network_key
+        packets: list[Packet] = [
+            (lambda seq, n=slot: read_command(key, seq, CMD_GET_ALARM_DATA, bytes([n])), True)
+            for slot in range(ALARM_SLOTS)
+        ]
+        answers = await self.manager.async_query(
+            self.address, packets, 1.0 + 0.4 * ALARM_SLOTS
+        )
+        parsed = parse_alarm_answers(answers, ALARM_SLOTS)
+        if parsed is None:
+            _LOGGER.debug("Alarms of %s could not be read reliably", self.address)
+            return None
+        self.alarms = alarms_to_local(parsed)
+        self._notify()
+        return self.alarms
 
     async def async_clear_alarms(self, slot: int | None = None) -> None:
         """Delete one alarm, or all of them when no slot is given."""
@@ -203,6 +266,7 @@ class IlumiBulb:
         else:
             packets = [(lambda seq: delete_alarm(key, seq, slot), True)]
         await self.manager.async_send(self.address, packets)
+        await self.async_read_alarms()
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
@@ -313,6 +377,7 @@ class IlumiBulb:
         circadian, _clock = parse_clock_and_circadian(answers)
         if circadian is not None:
             self.async_set_known_circadian(circadian)
+        await self.async_read_alarms()
 
 
 def async_get_bulb(
