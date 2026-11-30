@@ -65,3 +65,16 @@ PICK_COLORS = [
 # If the dialog is left without picking, coloured bulbs turn white after this.
 PICK_RESET_SECONDS = 60
 RESET_COLOR = (0, 0, 0, 255, 255)
+
+# Colours the bulb's own circadian mode goes through (from the Ilumi SDK).
+# Only used to show a colour for the light while the mode runs. The bulb does
+# not report its real colour in that mode, so this is an estimate.
+CIRCADIAN_DISPLAY_PROFILE: dict[str, tuple[int, int, int]] = {
+    "05:30": (0x82, 0x81, 0xFF),
+    "11:00": (0xD7, 0xEF, 0xFF),
+    "14:00": (0xD8, 0xFF, 0xAA),
+    "17:00": (0xBA, 0xFF, 0x4D),
+    "20:00": (0xFE, 0xFF, 0x0E),
+    "22:00": (0xFF, 0xA7, 0x00),
+}
+CIRCADIAN_DISPLAY_REFRESH_MINUTES = 5

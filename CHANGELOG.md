@@ -3,6 +3,7 @@
 ## 0.7.0
 
 **New**
+- **Always circadian:** a second switch per bulb (on by default). While it is on, the bulb goes back into its own circadian mode after a power cut and when the light is turned off and on again. A colour you set stays until then, and the "Circadian mode" switch shows the real state. While the mode runs, the light shows the colour of the time of day (an estimate from the standard profile, the bulb does not report it). Switch it off to get the last colour back after a power cut instead.
 - **A colour ends the circadian mode:** setting a colour, brightness or effect on a bulb switches its Circadian mode entity off (the bulb keeps the colour, tested). A plain "turn on" starts the bulb's own circadian mode again when it is wanted.
 - **Last colour on power-up:** when a bulb gets power again (for example from a wall switch), the integration sends it the colour and brightness it had before, as soon as the connection is up. Before, the bulb stayed on bright white until Adaptive Lighting or a scene changed it. A short white flash while the bulb connects remains, because Bluetooth needs a few seconds. A bulb that never had a colour still starts white. Adaptive Lighting corrects the colour to the current time of day afterwards.
 - **Each bulb has new entities** (on its device page and for dashboards):

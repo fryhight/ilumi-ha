@@ -35,7 +35,7 @@ async def async_setup_entry(
             entry.data[CONF_NETWORK_KEY],
         )
         async_add_entities(
-            [IlumiCircadianSwitch(subentry, bulb)], config_subentry_id=subentry_id
+            [IlumiCircadianSwitch(subentry, bulb), IlumiAlwaysCircadianSwitch(subentry, bulb)], config_subentry_id=subentry_id
         )
 
 
@@ -52,10 +52,10 @@ def bulb_device_info(subentry: ConfigSubentry) -> DeviceInfo:
 
 
 class IlumiCircadianSwitch(SwitchEntity, RestoreEntity):
-    """On: the bulb runs its own circadian mode, also after a power cut.
+    """On: the bulb runs its own circadian mode right now.
 
-    Off: the bulb gets its last colour back after a power cut. The state is
-    the last one that was set or read from the bulb, the bulb is not polled.
+    Setting a colour switches it off. The state is the last one that was set
+    or read from the bulb, the bulb is not polled.
     """
 
     _attr_has_entity_name = True
@@ -87,3 +87,41 @@ class IlumiCircadianSwitch(SwitchEntity, RestoreEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Switch the bulb's circadian mode off."""
         await self._bulb.async_set_circadian(False)
+
+
+class IlumiAlwaysCircadianSwitch(SwitchEntity, RestoreEntity):
+    """On: the bulb returns to its circadian mode after a power cut and when
+    the light is turned on again. A colour that is set stays until then.
+
+    Off: the bulb gets its last colour back after a power cut.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Always circadian"
+    _attr_icon = "mdi:update"
+    _attr_should_poll = False
+
+    def __init__(self, subentry: ConfigSubentry, bulb: IlumiBulb) -> None:
+        self._bulb = bulb
+        self._attr_unique_id = (
+            f"{format_mac(subentry.data[CONF_ADDRESS])}_circadian_always"
+        )
+        self._attr_device_info = bulb_device_info(subentry)
+
+    @property
+    def is_on(self) -> bool:
+        return self._bulb.always
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last wish. Without one, the default is on."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in (STATE_ON, "off"):
+            self._bulb.async_set_always(last.state == STATE_ON)
+        self.async_on_remove(self._bulb.async_add_listener(self.async_write_ha_state))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._bulb.async_set_always(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._bulb.async_set_always(False)

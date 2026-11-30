@@ -37,6 +37,8 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    CIRCADIAN_DISPLAY_PROFILE,
+    CIRCADIAN_DISPLAY_REFRESH_MINUTES,
     CIRCADIAN_SCENE_INDEX,
     CONF_ADDRESS,
     CONF_MODEL,
@@ -50,6 +52,7 @@ from .bulb import IlumiBulb, async_get_bulb
 from .effects import EFFECT_CANDLE, EFFECT_LIST, EFFECT_NAMES, EFFECTS
 from .manager import IlumiManager, Packet
 from .protocol import (
+    circadian_colour_at,
     candle_mode,
     circadian_frames,
     normalize_for_bulb,
@@ -215,6 +218,14 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(seconds=PRESENCE_CHECK_SECONDS),
             )
         )
+        self.async_on_remove(self._bulb.async_add_listener(self._async_show_circadian))
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass,
+                lambda _now: self._async_show_circadian(),
+                timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
+            )
+        )
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -228,6 +239,23 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._want_on = self._attr_is_on
         self._want_brightness = self._attr_brightness
         self._want_rgbw = self._attr_rgbw_color  # type: ignore[assignment]
+
+    @callback
+    def _async_show_circadian(self) -> None:
+        """While the bulb's circadian mode runs, show its colour for this time of day.
+
+        The bulb does not report its real colour in that mode, so this is an
+        estimate from the standard profile.
+        """
+        if not (self._bulb.circadian and self._attr_is_on and self._attr_available):
+            return
+        local = dt_util.now()
+        seconds = local.hour * 3600 + local.minute * 60 + local.second
+        r, g, b = circadian_colour_at(CIRCADIAN_DISPLAY_PROFILE, seconds)
+        self._attr_rgbw_color = (r, g, b, 0)
+        self._attr_brightness = 255
+        self._attr_effect = None
+        self.async_write_ha_state()
 
     @callback
     def _async_check_presence(self, _now: datetime) -> None:
@@ -261,18 +289,19 @@ class IlumiLight(LightEntity, RestoreEntity):
         if self._attr_available:
             return
         _LOGGER.debug(
-            "Ilumi bulb %s is back (circadian mode wanted: %s)",
+            "Ilumi bulb %s is back (always circadian: %s)",
             self._address,
-            self._bulb.circadian,
+            self._bulb.always,
         )
         self._attr_available = True
         self._attr_is_on = True
         self._attr_effect = None
         self._want_effect = None
         self._want_on = True
-        if self._bulb.circadian:
+        if self._bulb.always:
             # The bulb's own circadian mode takes over, after a check of its clock.
             self.async_write_ha_state()
+            self._async_show_circadian()
             self.hass.async_create_task(self._async_circadian_after_power_up())
             return
         # The colour and brightness attributes keep their last "on" values,
@@ -321,9 +350,13 @@ class IlumiLight(LightEntity, RestoreEntity):
         if kwargs.keys() & {ATTR_BRIGHTNESS, ATTR_RGBW_COLOR, ATTR_EFFECT}:
             # A colour, brightness or effect ends the bulb's circadian mode.
             self._bulb.async_set_known_circadian(False)
-        elif self._bulb.circadian:
-            # Plain "on" with circadian wanted: let the bulb do its rhythm.
+        elif self._bulb.always:
+            # Plain "on" with "always circadian": the bulb does its rhythm.
+            self._attr_is_on = True
+            self._attr_effect = None
+            self._want_effect = None
             await self._bulb.async_turn_on_circadian()
+            self._async_show_circadian()
             return
         await self._async_sync()
 

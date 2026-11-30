@@ -229,6 +229,32 @@ def circadian_frames(profile: dict[str, tuple[int, int, int]], now_seconds: int)
     return points[current][1], frames
 
 
+def circadian_colour_at(
+    profile: dict[str, tuple[int, int, int]], now_seconds: float
+) -> tuple[int, int, int]:
+    """The (r, g, b) colour of a day profile at a time of day, fading between points."""
+    day = 24 * 3600
+    points = []
+    for key in sorted(profile):
+        hours, minutes = key.split(":")
+        points.append((int(hours) * 3600 + int(minutes) * 60, profile[key]))
+    now = now_seconds % day
+    before = points[-1]
+    after = points[0]
+    for index, point in enumerate(points):
+        if point[0] <= now:
+            before = point
+            after = points[(index + 1) % len(points)]
+    start = before[0]
+    end = after[0]
+    span = (end - start) % day or day
+    passed = (now - start) % day
+    fraction = min(1.0, passed / span)
+    return tuple(
+        int(round(a + (b - a) * fraction)) for a, b in zip(before[1], after[1])
+    )  # type: ignore[return-value]
+
+
 def read_command(network_key: int, seq: int, command: int, payload: bytes = b"") -> bytes:
     """A command that only asks the bulb for something (header plus payload)."""
     return pack_header(network_key, seq, command) + payload

@@ -47,6 +47,9 @@ class IlumiBulb:
         # The circadian mode is "wanted" when the user switched it on. It is
         # also what the integration brings back after a power cut.
         self.circadian = False
+        # "Always circadian": after a power cut, and when the light is turned
+        # on again, the bulb goes back into its circadian mode.
+        self.always = True
         self._listeners: list[Callable[[], None]] = []
 
     @callback
@@ -71,6 +74,13 @@ class IlumiBulb:
         """Remember the state without sending anything (restore, or read back)."""
         if self.circadian != value:
             self.circadian = value
+            self._notify()
+
+    @callback
+    def async_set_always(self, value: bool) -> None:
+        """Remember the "always circadian" wish (nothing is sent to the bulb)."""
+        if self.always != value:
+            self.always = value
             self._notify()
 
     async def async_sync_time(self) -> None:
