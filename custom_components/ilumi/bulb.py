@@ -189,6 +189,9 @@ class IlumiBulb:
             await self.async_set_circadian(True)
         else:
             self.async_set_known_circadian(True)
+        if self.always:
+            # Teach the bulb to start its circadian mode by itself.
+            self.hass.async_create_task(self.async_store_start(("circadian",)))
 
     async def async_read_circadian(self) -> None:
         """Ask the bulb whether its circadian mode is on, and remember the answer."""
