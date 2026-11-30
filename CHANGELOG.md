@@ -2,21 +2,31 @@
 
 ## 0.7.0
 
+The bulb's own functions are used now: its battery-backed clock, its circadian
+mode and a start action it runs at power-up. Everything below was tried on
+real bulbs (model 65, firmware 399), except where it says otherwise.
+
 **New**
-- **Start circadian is a button now.** The bulb cannot tell whether its circadian mode is running, so the old "Circadian mode" switch could only guess. A button says what it does. You may have to remove the old switch entity from the entity list once.
-- **The bulb remembers its power-up behaviour itself:** the integration stores a start action in the bulb (found out on a real bulb). With "Always circadian" the bulb starts its circadian mode by itself, otherwise it starts with the last colour you set, with no white flash and without Home Assistant. It is written a few seconds after the last change and only when it changed.
-- **Experiments:** the service `ilumi.send_command` sends one command to a bulb and returns what it answers.
-- **Always circadian:** a second switch per bulb (on by default). While it is on, the bulb goes back into its own circadian mode after a power cut and when the light is turned off and on again. A colour you set stays until then, and the "Circadian mode" switch shows the real state. While the mode runs, the light shows the colour of the time of day (an estimate from the standard profile, the bulb does not report it). Switch it off to get the last colour back after a power cut instead.
-- **A colour ends the circadian mode:** setting a colour, brightness or effect on a bulb switches its Circadian mode entity off (the bulb keeps the colour, tested). A plain "turn on" starts the bulb's own circadian mode again when it is wanted.
-- **Last colour on power-up:** when a bulb gets power again (for example from a wall switch), the integration sends it the colour and brightness it had before, as soon as the connection is up. Before, the bulb stayed on bright white until Adaptive Lighting or a scene changed it. A short white flash while the bulb connects remains, because Bluetooth needs a few seconds. A bulb that never had a colour still starts white. Adaptive Lighting corrects the colour to the current time of day afterwards.
-- **Each bulb has new entities** (on its device page and for dashboards):
-  - Switch **Circadian mode**: on means the bulb runs its own circadian mode and the integration brings it back after a power cut. When switched on, the bulb is asked first: its clock is only set if it is off by more than 2 minutes (or unreadable), and the mode is only started if it is not running. Off means the bulb gets its last colour back after a power cut. The state is the last one set or read, the bulb is not polled.
-  - Button **Set clock** (setting) and button **Read status** (diagnostic, shows the answer as a notification).
-- **Services for the bulb's own functions** (ported from the ilumi-sdk, not yet tried on a real bulb):
-  - `ilumi.sync_time` sets the clock inside the bulb.
-  - `ilumi.set_circadian` switches the bulb's own circadian mode on or off.
-  - `ilumi.read_status` reads the bulb (model number, firmware, colour, circadian state, clock) and shows the answers as a notification. It changes nothing.
-  - `ilumi.upload_day_profile` stores a colour profile for the whole day in the bulb (a list of `time` and `color`, e.g. `[{"time": "07:00", "color": "FFD7A0"}]`). The bulb fades between the points by itself and repeats every 24 hours, with a loop of exactly 24 hours. A power loss restarts the pattern, so upload it again after that.
+- **The bulb starts by itself after a power cut, without Home Assistant and without a white flash.** The integration stores a *start action* in the bulb (an action plus the "default action", commands 50 and 56 of the protocol). With **Always circadian** on, the action starts the bulb's circadian mode. With it off, the action sets the last colour you chose. It is written a few seconds after the last change and only when it changed, so sliders do not flood the bulb.
+- **Switch "Always circadian"** (per bulb, on by default): the bulb returns to its circadian mode after a power cut and when the light is turned off and on again. A colour you set stays until then. Off: the bulb starts with the last colour you set.
+- **Button "Start circadian":** starts the bulb's own day rhythm now. The clock is read first and only set when it is more than 2 minutes off or unreadable.
+- **A colour, brightness or effect ends the circadian mode.** The bulb keeps the colour you set (tested).
+- **While the circadian mode runs, the light shows the colour of the time of day** (an estimate from the standard profile, because the bulb does not report its real colour in that mode). It is refreshed every 5 minutes.
+- **Last colour on power-up** (for bulbs with "Always circadian" off): Home Assistant also sends the colour when it sees the bulb come back, as a fallback.
+- **Buttons "Set clock"** (setting) and **"Read status"** (diagnostic: model number, firmware, colour, clock, hardware type and alarm memory as a notification, it only reads).
+- **Services:** `ilumi.sync_time`, `ilumi.set_circadian`, `ilumi.read_status`, `ilumi.upload_day_profile` (own colour profile for the day) and `ilumi.send_command` (experiments: sends one command and returns the answers; dangerous commands such as erasing user data or the bootloader are not allowed).
+
+**Findings** (details in `docs/BULB_FINDINGS.md`)
+- The clock is a Unix time in UTC and is kept by a battery over a power cut.
+- The circadian mode is stored in the bulb and survives a power cut. Its on/off state cannot be read.
+- An action must hold a *complete* command with a 6-byte header. Without the header the bulb stays dark at power-up.
+- Both bulb shapes (A19 and BR30) report hardware type 2 and model number 65, so the shape cannot be told from the bulb.
+- Alarms did not fire with either time format that was tried. Not built.
+
+**Known limits**
+- A very short power cut is not noticed by Home Assistant (it shows the old state until the next command). The bulb itself starts correctly.
+- Remove a bulb from Adaptive Lighting if it should use its own circadian mode. Adaptive Lighting keeps sending colours, and every colour ends the mode.
+- The old "Circadian mode" switch is gone. Remove its leftover entity once.
 
 ## 0.6.1
 

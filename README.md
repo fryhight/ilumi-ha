@@ -64,10 +64,14 @@ Several bulbs with the same effect do not run in step, each starts when its list
 - Button **Start circadian**: starts the day rhythm now (the clock is checked first). A colour you set ends it.
 - Buttons **Set clock** and **Read status**.
 
+For a bulb that should use its own circadian mode, take it out of Adaptive Lighting. Adaptive Lighting keeps sending colours and every colour ends the mode.
+
 ## Services
 
 - `ilumi.sync_time`: set the clock inside the bulb.
 - `ilumi.set_circadian`: switch the bulb's own circadian mode on or off.
-- `ilumi.upload_day_profile`: store a colour profile for the day in the bulb. Put times in quotes in YAML (`"07:00"`).
+- `ilumi.upload_day_profile`: store your own colour profile for the day in the bulb. Put times in quotes in YAML (`"07:00"`).
+- `ilumi.read_status`: read model, firmware, colour, clock, hardware type and alarm memory and show them as a notification.
+- `ilumi.send_command`: for experiments. Sends one command and returns the answers. See `docs/BULB_FINDINGS.md`.
 
-These come from the ilumi-sdk protocol and are new, so try them on one bulb first.
+What the bulb stores, and how the commands look, is written down in `docs/BULB_FINDINGS.md`.

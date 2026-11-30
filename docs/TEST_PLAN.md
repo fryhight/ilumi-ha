@@ -1,10 +1,33 @@
-# Test plan for the bulb's own functions
+# Test plan for 0.7.0
 
-Use one bulb that is not important (for example `light.ilumi_2`). All steps are
-done in Home Assistant under Developer tools > Actions, in YAML mode. Start with
-step 1, every step only reads or sets things the SDK documents.
+Run on a bulb that is **not** in Adaptive Lighting. Adaptive Lighting keeps
+sending colours, and every colour ends the bulb's circadian mode.
 
-## 1. Read the bulb (changes nothing)
+## Done on real bulbs (A19 and BR30, model 65, firmware 399)
+
+| Test | Result |
+|---|---|
+| Read status (model, firmware, colour, clock, hardware type, alarm memory) | works, shown as a notification |
+| Set clock, read it back | clock is Unix time in UTC, correct to a few seconds on the A19 |
+| Clock over a power cut (2 minutes) | keeps running, so the bulb has a battery |
+| Circadian mode over a power cut | stays on, the bulb starts in its rhythm |
+| Set a colour while circadian runs | the colour stays and ends the mode |
+| Always circadian **on**: power cut | the bulb starts in the circadian colour by itself (BR30 and A19) |
+| Always circadian **off**, green set: power cut | the bulb starts green by itself, no white flash |
+| Button Start circadian from a set colour | the bulb changes to the circadian colour |
+| Wrong action format (without header) | the bulb stays dark at power-up, fixed by default action 0xFF |
+| Alarms (binary and BCD time) | stored, but did not fire |
+
+## To do
+
+1. **Bulb in the bedroom** (needs a Bluetooth proxy in range): Set clock, Always circadian on, Start circadian, power cut.
+2. **Long run:** leave a bulb on Always circadian for a day. Does the colour follow the day without a jump at midnight? Does the displayed colour in Home Assistant stay close to what you see?
+3. **Clock drift of the BR30:** read the clock several times over an hour and compare with the real time.
+4. **Wall switch while Home Assistant is down** (restart Home Assistant, switch the bulb off and on): the bulb starts by itself.
+5. **Own day profile:** `ilumi.upload_day_profile` with three points, watch the fades.
+6. **Effects after circadian:** pick an effect while circadian runs, then power cut. The bulb should start by its stored action (circadian or colour), not with the effect.
+
+## Commands for the notes
 
 ```yaml
 action: ilumi.read_status
@@ -12,68 +35,12 @@ target:
   entity_id: light.ilumi_2
 ```
 
-Result: a notification "Ilumi status ...". Note the **model number**. Do this
-once on an A19 and once on a BR30 bulb. If the numbers differ, the shape can be
-detected automatically later. Also note the line "clock": its bytes are a guess
-until we see a real answer.
-
-## 2. Does the clock survive a power cut (is there a battery)?
-
 ```yaml
-action: ilumi.sync_time
-target:
-  entity_id: light.ilumi_2
-```
-
-Then run `ilumi.read_status` and note the clock line. Switch the wall switch off
-for 10 minutes, switch it on and run `ilumi.read_status` again.
-
-- Clock is about 10 minutes later than before: it kept running, there is a battery.
-- Clock restarted from zero or the same value: no battery, the clock has to be set after every power-up.
-
-## 3. The bulb's own circadian mode
-
-```yaml
-action: ilumi.set_circadian
+action: ilumi.send_command
 target:
   entity_id: light.ilumi_2
 data:
-  enabled: true
+  command: 13   # read the clock
 ```
 
-Watch the colour for a while, then run `ilumi.read_status`: "circadian mode: on".
-Cut the power and switch on again. If the mode is still on, it is stored in the bulb.
-
-## 4. Circadian mode as a switch, also after a power cut
-
-Open the device page of the bulb: there is a switch **Circadian mode** and the
-buttons **Set clock** and **Read status**. Turn the switch on. Switch the bulb
-off and on with the wall switch and watch the colour.
-
-After the power cut the integration asks the bulb first: the clock is only set
-when it is more than 2 minutes off (or unreadable), and the mode is only started
-if it is not running. If the clock line of step 1 looks odd (the layout is a
-guess), the clock is simply set every time, which does no harm. Send me the
-status text and I fix the reading.
-
-Also try: while the switch is on, set a colour on the light. Does the bulb keep
-fading by itself or does the colour stay? That decides whether the switch has to
-turn itself off when a colour is set.
-
-## 5. Own day profile (optional)
-
-```yaml
-action: ilumi.upload_day_profile
-target:
-  entity_id: light.ilumi_2
-data:
-  profile:
-    - {time: "07:00", color: "FFD7A0"}
-    - {time: "12:00", color: "FFFFFF"}
-    - {time: "22:00", color: "FF7A00"}
-```
-
-## Not built yet (format unknown, needs the answers of step 1 and 2)
-
-- Alarms and calendar events (the SDK's code and its test disagree on the format).
-- Start action (command 56) and default colour (command 1).
+`ilumi.send_command` returns what the bulb answers. Dangerous commands are not allowed.

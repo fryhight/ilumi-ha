@@ -1,0 +1,68 @@
+# What a bulb can store, and how
+
+Found out on real Ilumi bulbs (model number 65, firmware 399, bootloader 262,
+BLE stack 103), A19 and BR30, with this integration and its `ilumi.send_command`
+service. The protocol itself comes from the community
+[ilumi-sdk](https://github.com/GimpyHand/ilumi-sdk), which is reverse-engineered
+and unofficial. Where the SDK and a real bulb disagreed, the bulb is right.
+
+## Packets
+
+A packet is: network key (4 bytes, little endian), sequence number (1 byte),
+command (1 byte), payload. Answers come as notifications: byte 0 is the
+command, bytes 2-3 the size of the payload, the payload starts at byte 4.
+Messages longer than 20 bytes travel as command 52 (data chunk): total length
+(2 bytes), offset (2 bytes) and 10 bytes of the message, zero padded.
+
+## What the bulb keeps over a power cut
+
+| What | Command | Result |
+|---|---|---|
+| Clock | 12 set, 13 read | Unix time in UTC, `uint32` little endian. A battery keeps it running over a power cut. |
+| Circadian mode on or off | 42 | Stays on. The state cannot be read: the answer has no payload. |
+| Start action | 50 add action, 56 default action | Runs at power-up, see below. |
+| Last colour | 0 set colour | **Not kept.** After a power cut the bulb starts white (or with its start action). |
+| Colour read-back | 16 | Works for fixed colours. In circadian mode it shows a white-dominated colour that is not the real one. |
+
+## Start action (the important one)
+
+```
+add action (command 50), sent chunked, payload:
+  action index      1 byte   (the integration uses 10)
+  next action       1 byte   0xFF = none
+  interval          2 bytes  0
+  unit              1 byte   0
+  flag              1 byte   0
+  length            2 bytes  length of the command below
+  command           the COMPLETE command: 6-byte header + payload
+                    (the header can be zero except for the command byte)
+
+default action (command 56), payload: the action index (0xFF = none)
+```
+
+Examples of the command inside the action: `00 00 00 00 00 2a 01` starts the
+circadian mode (command 42, payload 1); `00 00 00 00 00 00 R G B W level 00 00`
+sets a colour (command 0).
+
+Without the 6-byte header the bulb ran the action wrongly and stayed dark at
+power-up. Setting the default action to `0xFF` and deleting the action
+(command 51 with the index) brings a bulb back.
+
+## Other findings
+
+- Hardware type (command 70): 2 for A19 and for BR30. The shape cannot be told apart.
+- Alarm memory (command 75 with an index): `0xdeadbeef` while empty.
+- Alarms (command 9: index, action, hour, minute, days mask) are accepted and stored,
+  but did not fire with a binary time and with a BCD time (UTC, every day).
+  Calendar events (command 10) are untested.
+- Several answers can arrive for one request (the same notification more than once).
+  The clock read-back of one BR30 bulb looked delayed by tens of seconds. That does
+  not matter for a day-long colour rhythm, but a clock reading is not exact.
+
+## Not tried
+
+Groups and node ids, mesh routing (command 28 and 68, one bulb forwards to
+others), colour fades (command 37), random colour sequences (38, 48), brightness
+alone (61), ping (84), deleting patterns and actions, firmware update (DFU).
+Erasing all user data (20) and the config command (65) are deliberately not
+reachable from `ilumi.send_command`.
