@@ -34,7 +34,7 @@ from homeassistant.helpers.device_registry import (
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
@@ -306,6 +306,14 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(seconds=PRESENCE_CHECK_SECONDS),
             )
         )
+        # Every night the bulb's clock is set again (it drifts a few seconds a
+        # day). The minute differs per bulb so that they do not all connect at once.
+        sync_minute = sum(self._address.encode()) % 40
+        self.async_on_remove(
+            async_track_time_change(
+                self.hass, self._async_nightly_sync, hour=4, minute=sync_minute, second=0
+            )
+        )
         self._known_always = self._bulb.always
         self.async_on_remove(self._bulb.async_add_listener(self._async_bulb_changed))
         self.async_on_remove(
@@ -397,6 +405,15 @@ class IlumiLight(LightEntity, RestoreEntity):
             self._async_bulb_gone(None)
         else:
             self.hass.async_create_task(self._manager.async_find_relay(self._address))
+
+    async def _async_nightly_sync(self, _now: datetime) -> None:
+        """Set the clock of the bulb, if it is reachable."""
+        if not self._attr_available:
+            return
+        try:
+            await self._bulb.async_sync_time()
+        except HomeAssistantError as err:
+            _LOGGER.debug("Nightly clock sync of %s failed: %s", self._address, err)
 
     async def _async_check_model(self) -> None:
         """Take the shape (A19 or BR30) from the bulb itself, once.

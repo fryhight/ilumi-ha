@@ -38,6 +38,8 @@ sending colours, and every colour ends the bulb's circadian mode.
 
 8. **Shape from the bulb:** add a bulb with the wrong shape selected. The device should show the right model (A19 or BR30) and the icon of a BR30 is the spot bulb. Existing bulbs are corrected once, without anything to do.
 
+9. **Nightly clock sync:** the next morning read the clock of a bulb ("Read status"): it should be within a second or two. Open question: at which time of day does a bulb in circadian mode turn warm and cold? The bulb's clock is UTC; if its day curve follows UTC, it is one hour (winter) or two (summer) off from local time.
+
 ## Commands for the notes
 
 ```yaml
