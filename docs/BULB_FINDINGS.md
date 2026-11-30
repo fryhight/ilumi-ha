@@ -56,6 +56,7 @@ power-up. Setting the default action to `0xFF` and deleting the action
 - Read: command 75 with the slot. Empty slot: command 75 answer `deadbeef`. Used slot: command 66 (16 bytes: `4b001400 | kind(02) action 00 20 | minute(BCD) hour(BCD) 00 20 | ?? mask 00 00`) and command 67 (same in every answer). Example: alarm at 14:36 UTC, every day, action 20: `4b00140002140020361400200e7f0000`. One byte before the mask (0a, 0e) is not understood.
 - Delete: command 14 (one, payload = index) and 15 (all). Read: command 75 with the index; empty memory answers `deadbeef`.
 - Local midnight crosses the UTC date: Monday 00:30 in Germany in winter is Sunday 23:30 UTC, so the weekday mask is turned as well.
+- Tested on a real bulb: a colour alarm (red) and a circadian alarm (back to the day rhythm) both ran on the minute, set through `ilumi.set_alarm`. Home Assistant does not notice when an alarm changes the bulb, so the light keeps showing the old colour until the next command.
 - Not tried: calendar events (command 10, one time).
 
 ## Fade and brightness
