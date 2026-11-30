@@ -26,6 +26,7 @@ CMD_SET_DATE_TIME = 12
 CMD_GET_DATE_TIME = 13
 CMD_GET_BULB_COLOR = 16
 CMD_CANDLE_MODE = 35
+CMD_SET_COLOR_SMOOTH = 37
 CMD_GET_DEVICE_INFO = 40
 CMD_ENABLE_CIRCADIAN = 42
 CMD_ADD_ACTION = 50
@@ -86,6 +87,30 @@ def candle_mode(
     """CANDLE_MODE: flickering light in the given colour."""
     return pack_header(network_key, seq, CMD_CANDLE_MODE) + struct.pack(
         "<7B", _clamp(r), _clamp(g), _clamp(b), _clamp(w), _clamp(brightness), 0, 0
+    )
+
+
+def set_color_smooth(
+    network_key: int,
+    seq: int,
+    r: int,
+    g: int,
+    b: int,
+    w: int,
+    brightness: int,
+    duration_ms: int,
+) -> bytes:
+    """SET_COLOR_SMOOTH: fade to a colour over a time (tried on a real bulb).
+
+    The time is sent in milliseconds up to 65 seconds, above that in seconds.
+    """
+    duration_ms = max(0, int(duration_ms))
+    if duration_ms < 65535:
+        value, unit = duration_ms, 0
+    else:
+        value, unit = min(65535, duration_ms // 1000), 1
+    return pack_header(network_key, seq, CMD_SET_COLOR_SMOOTH) + struct.pack(
+        "<HB7B", value, unit, _clamp(r), _clamp(g), _clamp(b), _clamp(w), _clamp(brightness), 0, 0
     )
 
 

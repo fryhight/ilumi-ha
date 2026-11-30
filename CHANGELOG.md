@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+**New**
+- **Fade (transition):** the light supports `transition` now. A `light.turn_on` or `light.turn_off` with a transition time makes the bulb fade by itself (the bulb's command 37, tried on a real bulb). Colour, brightness and off all fade.
+
+**Findings**
+- Fade (command 37): time (2 bytes, milliseconds), unit (0 = ms, 1 = s), r g b w, brightness, 0, delay (seconds).
+- Brightness alone (command 61, one byte) works on a real bulb: the colour stays, the brightness changes with a short fade. The light keeps using the colour command for brightness.
+- Node id (command 22) and group ids (command 25) are readable. A bulb answered node 4 and group 1.
+- `ilumi.send_command` also allows ping (84) and the random colour commands (48, 38).
+
 ## 0.7.0
 
 The bulb's own functions are used now: its battery-backed clock, its circadian

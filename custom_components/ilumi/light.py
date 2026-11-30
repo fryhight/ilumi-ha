@@ -13,6 +13,7 @@ from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
     ATTR_RGBW_COLOR,
+    ATTR_TRANSITION,
     EFFECT_OFF,
     ColorMode,
     LightEntity,
@@ -56,6 +57,7 @@ from .protocol import (
     chunked_message,
     describe_notification,
     pack_header,
+    set_color_smooth,
     circadian_colour_at,
     candle_mode,
     circadian_frames,
@@ -173,7 +175,7 @@ class IlumiLight(LightEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_color_mode = ColorMode.RGBW
     _attr_supported_color_modes = {ColorMode.RGBW}
-    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_supported_features = LightEntityFeature.EFFECT | LightEntityFeature.TRANSITION
     _attr_effect_list = EFFECT_LIST
 
     def __init__(
@@ -206,6 +208,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         # What the user asked for most recently. The attributes above only
         # change once the bulb was really sent the command.
         self._want_on = False
+        self._want_transition = 0.0
         self._want_brightness = 255
         self._want_rgbw: tuple[int, int, int, int] = (255, 255, 255, 0)
         self._attr_available = True
@@ -369,6 +372,7 @@ class IlumiLight(LightEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn on, optionally with colour and brightness."""
+        self._want_transition = float(kwargs.get(ATTR_TRANSITION) or 0)
         if ATTR_BRIGHTNESS in kwargs:
             self._want_brightness = int(kwargs[ATTR_BRIGHTNESS])
         if ATTR_RGBW_COLOR in kwargs:
@@ -396,6 +400,7 @@ class IlumiLight(LightEntity, RestoreEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off."""
+        self._want_transition = float(kwargs.get(ATTR_TRANSITION) or 0)
         self._want_on = False
         self._want_effect = None
         await self._async_sync()
@@ -429,8 +434,19 @@ class IlumiLight(LightEntity, RestoreEntity):
                 r, g, b, w, level = normalize_for_bulb(rgbw, brightness)
             else:
                 r, g, b, w, level = 0, 0, 0, 0, 0
-            if effect is None:
+            transition_ms = int(self._want_transition * 1000)
+            self._want_transition = 0.0
+            if effect is None and transition_ms > 0:
                 packets: list[Packet] = [
+                    (
+                        lambda seq: set_color_smooth(
+                            key, seq, r, g, b, w, level, transition_ms
+                        ),
+                        True,
+                    )
+                ]
+            elif effect is None:
+                packets = [
                     (lambda seq: set_color(key, seq, r, g, b, w, level), True)
                 ]
             elif effect == EFFECT_CANDLE:

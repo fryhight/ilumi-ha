@@ -48,6 +48,12 @@ Without the 6-byte header the bulb ran the action wrongly and stayed dark at
 power-up. Setting the default action to `0xFF` and deleting the action
 (command 51 with the index) brings a bulb back.
 
+## Fade and brightness
+
+- **Fade** (command 37), payload: time (2 bytes, little endian), unit (1 byte, 0 = milliseconds, 1 = seconds), r, g, b, w, brightness, 0, delay in seconds. Tried: green to blue over 5 s and blue to red over 8 s, both faded smoothly.
+- **Brightness alone** (command 61), payload: one byte. Tried: 64 dims red to 64/255 with a short fade, the colour stays (read back with command 16).
+- **Node id** (command 22) and **group ids** (command 25) are readable. One bulb: node 4, group 1.
+
 ## Other findings
 
 - Hardware type (command 70): 2 for A19 and for BR30. The shape cannot be told apart.
@@ -61,8 +67,7 @@ power-up. Setting the default action to `0xFF` and deleting the action
 
 ## Not tried
 
-Groups and node ids, mesh routing (command 28 and 68, one bulb forwards to
-others), colour fades (command 37), random colour sequences (38, 48), brightness
-alone (61), ping (84), deleting patterns and actions, firmware update (DFU).
+Changing groups and node ids, mesh routing (command 28 and 68, one bulb forwards to
+others), random colour sequences (38, 48), ping (84), deleting patterns and actions, firmware update (DFU).
 Erasing all user data (20) and the config command (65) are deliberately not
 reachable from `ilumi.send_command`.
