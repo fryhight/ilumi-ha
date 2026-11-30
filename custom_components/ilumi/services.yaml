@@ -110,3 +110,30 @@ clear_alarms:
         number:
           min: 0
           max: 7
+
+send_via_proxy:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    target_address:
+      required: true
+      example: "C3:22:40:8D:BE:7A"
+      selector:
+        text:
+    rgb_color:
+      selector:
+        color_rgb:
+    brightness:
+      default: 255
+      selector:
+        number:
+          min: 1
+          max: 255
+    wait:
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 10

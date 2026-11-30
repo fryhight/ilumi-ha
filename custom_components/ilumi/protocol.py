@@ -38,6 +38,7 @@ CMD_GET_HARDWARE_TYPE = 70
 CMD_GET_ALARM_DATA = 75
 CMD_DATA_CHUNK = 52
 CMD_COMMISSION_WITH_ID = 58
+CMD_PROXY_MSG = 28
 
 
 def commission(new_key: int, seq: int, node_id: int, group_id: int) -> bytes:
@@ -455,3 +456,24 @@ def parse_alarm_answers(answers, slots: int):
                 (data[9], from_bcd(data[13]), from_bcd(data[12]), data[17] & 0x7F)
             )
     return found if len(found) == slots else None
+
+
+def proxy_message(
+    network_key: int, seq: int, target_address: str, inner: bytes
+) -> list[bytes]:
+    """PROXY_MSG (28): ask the connected bulb to pass one command on through
+    the Bluetooth mesh to the bulb with this address.
+
+    Layout from the SDK (send_proxy_message): ttl/service type (47 for inner
+    messages up to 17 bytes, else 15), number of addresses, length of
+    address plus inner message (uint16), the address (little endian) and the
+    complete inner message with its own 6-byte header. The whole message is
+    sent as data chunks. Experimental: the SDK notes that mesh routing is
+    unreliable.
+    """
+    mac = bytes(int(part, 16) for part in target_address.split(":"))[::-1]
+    if len(mac) != 6:
+        raise ValueError(f"Not a Bluetooth address: {target_address}")
+    ttl = 47 if len(inner) <= 17 else 15
+    payload = struct.pack("<BBH", ttl, 1, 6 + len(inner)) + mac + inner
+    return chunked_message(network_key, seq, CMD_PROXY_MSG, payload)

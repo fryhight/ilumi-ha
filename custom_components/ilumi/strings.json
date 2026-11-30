@@ -170,6 +170,28 @@
           "description": "Alarm number 0 to 7. Empty: delete all."
         }
       }
+    },
+    "send_via_proxy": {
+      "name": "Send colour through another bulb (experiments)",
+      "description": "Mesh test: the bulb this is sent to passes a colour on to another bulb over the Bluetooth mesh (command 28). Experimental, the mesh is unreliable.",
+      "fields": {
+        "target_address": {
+          "name": "Target address",
+          "description": "Bluetooth address of the bulb that should get the colour, e.g. C3:22:40:8D:BE:7A."
+        },
+        "rgb_color": {
+          "name": "Colour",
+          "description": "Colour to set."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "1 to 255."
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "Seconds to wait for answers."
+        }
+      }
     }
   }
 }

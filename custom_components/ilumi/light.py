@@ -64,6 +64,7 @@ from .protocol import (
     circadian_frames,
     normalize_for_bulb,
     pattern_packets,
+    proxy_message,
     set_color,
     start_pattern,
 )
@@ -157,6 +158,23 @@ async def async_setup_entry(
             ),
         },
         "async_send_command",
+        supports_response=SupportsResponse.ONLY,
+    )
+    platform.async_register_entity_service(
+        "send_via_proxy",
+        {
+            vol.Required("target_address"): cv.string,
+            vol.Optional("rgb_color", default=(255, 255, 255)): vol.All(
+                vol.ExactSequence((cv.byte, cv.byte, cv.byte)), vol.Coerce(tuple)
+            ),
+            vol.Optional("brightness", default=255): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=255)
+            ),
+            vol.Optional("wait", default=3.0): vol.All(
+                vol.Coerce(float), vol.Range(min=0, max=10)
+            ),
+        },
+        "async_send_via_proxy",
         supports_response=SupportsResponse.ONLY,
     )
     platform.async_register_entity_service(
@@ -627,6 +645,33 @@ class IlumiLight(LightEntity, RestoreEntity):
         )
         return {
             "sent": f"command {command} payload {data.hex() or '-'}",
+            "answers": [describe_notification(a) for a in answers],
+        }
+
+    async def async_send_via_proxy(
+        self,
+        target_address: str,
+        rgb_color: tuple[int, int, int],
+        brightness: int,
+        wait: float,
+    ) -> dict[str, Any]:
+        """Experiment: set a colour on another bulb through this bulb (mesh)."""
+        key = self._network_key
+        r, g, b = rgb_color
+        try:
+            factory = lambda seq: proxy_message(
+                key,
+                seq,
+                target_address.upper(),
+                set_color(key, (seq + 2 * 40) & 0xFE, r, g, b, 0, brightness),
+            )
+            answers = await self._manager.async_query(
+                self._address, [(factory, True)], wait
+            )
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {
+            "sent": f"colour {r},{g},{b} brightness {brightness} to {target_address} via {self._address}",
             "answers": [describe_notification(a) for a in answers],
         }
 

@@ -10,7 +10,10 @@
 - **The light shows its alarms:** the attribute `alarms` of the light lists the alarms the bulb holds (slot, local time, weekdays, action number). They are read when Home Assistant starts, when the bulb comes back after a power cut, after `set_alarm` / `clear_alarms` and with the button "Read status".
 - **Clock is set more exactly:** the time is taken when the packet is sent, not before the connection is made. Before, the bulb was set 3 to 5 seconds behind.
 
+- **`ilumi.send_via_proxy` (experiment):** one bulb passes a colour on to another bulb through the Bluetooth mesh (command 28, layout from the ilumi-sdk). Meant to find out whether a bulb out of reach of the Bluetooth proxy can be controlled through a bulb that is in reach.
+
 **Findings**
+- Mesh neighbours (command 31): an answer holds 8 bytes per neighbour (address little endian, hops, RSSI as a signed byte). A bulb saw its neighbour at 1 hop and -95 dBm, which is very weak.
 - Alarms (command 9): index, action index, hour, minute, weekdays mask (Sunday = 1 ... Saturday = 64). Hour and minute are **BCD** (14:17 is `14 17`) in UTC. The plain number format never fired (tested twice); BCD fired on the minute. The alarm runs a stored action (the same format as the start action), here action 20 + slot.
 - Reading an alarm (command 75 with the slot): an empty slot answers `deadbeef` (command 75); a used slot answers with command 66 (16 bytes) plus command 67. In command 66: byte 4 of the data is the kind (2 = daily), byte 5 the action number, bytes 8 and 9 minute and hour as BCD in UTC, byte 13 the weekday mask.
 - The bulb's clock is accurate: a few seconds off over hours. What looked like drift was mostly the delay of setting the clock.
