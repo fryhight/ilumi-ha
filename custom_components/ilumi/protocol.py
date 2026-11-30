@@ -143,6 +143,19 @@ def pattern_packets(
     return packets
 
 
+def chunked_message(network_key: int, seq: int, command: int, payload: bytes) -> list[bytes]:
+    """Any command as DATA_CHUNK packets (same layout as pattern_packets)."""
+    message = pack_header(network_key, seq, command) + payload
+    packets = []
+    for number, offset in enumerate(range(0, len(message), 10), start=1):
+        chunk = message[offset : offset + 10].ljust(10, b"\0")
+        packets.append(
+            pack_header(network_key, seq + 2 * number, CMD_DATA_CHUNK)
+            + struct.pack("<HH10s", len(message), offset, chunk)
+        )
+    return packets
+
+
 def normalize_for_bulb(rgbw, brightness):
     """Turn Home Assistant's rgbw tuple plus brightness into bulb values.
 

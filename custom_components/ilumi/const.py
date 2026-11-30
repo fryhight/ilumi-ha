@@ -78,3 +78,10 @@ CIRCADIAN_DISPLAY_PROFILE: dict[str, tuple[int, int, int]] = {
     "22:00": (0xFF, 0xA7, 0x00),
 }
 CIRCADIAN_DISPLAY_REFRESH_MINUTES = 5
+
+# Commands the "send_command" service may send. Left out on purpose: erasing
+# all user data (20), node and group ids (21, 23, 24, 26), commissioning (58)
+# and the config/bootloader command (65), which could lock the bulb out.
+LAB_ALLOWED_COMMANDS = frozenset(
+    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 35, 37, 40, 42, 50, 51, 56, 61, 70, 75}
+)

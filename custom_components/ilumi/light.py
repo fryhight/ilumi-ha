@@ -22,7 +22,7 @@ from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothCallbackMatcher
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import STATE_ON
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.device_registry import (
@@ -37,6 +37,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    LAB_ALLOWED_COMMANDS,
     CIRCADIAN_DISPLAY_PROFILE,
     CIRCADIAN_DISPLAY_REFRESH_MINUTES,
     CIRCADIAN_SCENE_INDEX,
@@ -52,6 +53,9 @@ from .bulb import IlumiBulb, async_get_bulb
 from .effects import EFFECT_CANDLE, EFFECT_LIST, EFFECT_NAMES, EFFECTS
 from .manager import IlumiManager, Packet
 from .protocol import (
+    chunked_message,
+    describe_notification,
+    pack_header,
     circadian_colour_at,
     candle_mode,
     circadian_frames,
@@ -134,6 +138,21 @@ async def async_setup_entry(
         SERVICE_SET_CIRCADIAN,
         {vol.Required(ATTR_ENABLED): cv.boolean},
         "async_set_circadian",
+    )
+    platform.async_register_entity_service(
+        "send_command",
+        {
+            vol.Required("command"): vol.All(
+                vol.Coerce(int), vol.In(sorted(LAB_ALLOWED_COMMANDS))
+            ),
+            vol.Optional("payload", default=""): cv.string,
+            vol.Optional("chunked", default=False): cv.boolean,
+            vol.Optional("wait", default=2.0): vol.All(
+                vol.Coerce(float), vol.Range(min=0, max=10)
+            ),
+        },
+        "async_send_command",
+        supports_response=SupportsResponse.ONLY,
     )
     platform.async_register_entity_service(
         SERVICE_UPLOAD_PROFILE,
@@ -472,6 +491,31 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._attr_effect = None
         self._want_effect = None
         self.async_write_ha_state()
+
+    async def async_send_command(
+        self, command: int, payload: str, chunked: bool, wait: float
+    ) -> dict[str, Any]:
+        """For experiments: send one command and return what the bulb answers.
+
+        payload is hex. chunked sends it as data chunks, which the bulb needs
+        for messages longer than 20 bytes.
+        """
+        try:
+            data = bytes.fromhex(payload.replace(" ", ""))
+        except ValueError as err:
+            raise HomeAssistantError(f"Payload is not hex: {err}") from err
+        key = self._network_key
+        if chunked:
+            factory = lambda seq: chunked_message(key, seq, command, data)
+        else:
+            factory = lambda seq: pack_header(key, seq, command) + data
+        answers = await self._manager.async_query(
+            self._address, [(factory, True)], wait
+        )
+        return {
+            "sent": f"command {command} payload {data.hex() or '-'}",
+            "answers": [describe_notification(a) for a in answers],
+        }
 
     async def async_read_status(self) -> None:
         """Ask the bulb what it knows and show the answers as a notification."""

@@ -108,6 +108,28 @@
     "read_status": {
       "name": "Read bulb status",
       "description": "Asks the bulb for its model number, firmware, colour, circadian state and clock and shows the answers as a notification. It only reads and changes nothing."
+    },
+    "send_command": {
+      "name": "Send command (experiments)",
+      "description": "Sends one command to the bulb and returns what it answers. For finding out what a bulb can store. Some dangerous commands are not allowed.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "Command number."
+        },
+        "payload": {
+          "name": "Payload",
+          "description": "Hex bytes after the 6-byte header."
+        },
+        "chunked": {
+          "name": "Chunked",
+          "description": "Send as data chunks (needed for messages over 20 bytes)."
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "Seconds to wait for answers."
+        }
+      }
     }
   }
 }

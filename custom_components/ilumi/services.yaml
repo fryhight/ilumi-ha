@@ -33,3 +33,30 @@ read_status:
     entity:
       integration: ilumi
       domain: light
+
+send_command:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    command:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+    payload:
+      example: "01ff00"
+      selector:
+        text:
+    chunked:
+      default: false
+      selector:
+        boolean:
+    wait:
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 10
