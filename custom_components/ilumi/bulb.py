@@ -16,8 +16,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 import asyncio
+import datetime
 
 from .const import (
+    ALARM_ACTION_BASE,
+    ALARM_SLOTS,
     CLOCK_TOLERANCE_SECONDS,
     DOMAIN,
     START_ACTION_DELAY_SECONDS,
@@ -33,7 +36,10 @@ from .protocol import (
     CMD_GET_HARDWARE_TYPE,
     CMD_SET_COLOR,
     default_action,
+    delete_alarm,
+    delete_all_alarms,
     normalize_for_bulb,
+    set_daily_alarm,
     start_action_packets,
     describe_notification,
     enable_circadian,
@@ -133,12 +139,79 @@ class IlumiBulb:
             return
         self._start_kind = kind
 
+    async def async_set_alarm(
+        self,
+        slot: int,
+        local_time: "datetime.time",
+        weekdays: list[int],
+        mode: str,
+        rgbw: tuple[int, int, int, int] = (0, 0, 0, 0),
+        brightness: int = 255,
+    ) -> None:
+        """Set a daily alarm that the bulb runs by itself, without Home Assistant.
+
+        local_time is in Home Assistant's time zone and is turned into UTC
+        here (the bulb only knows UTC). weekdays are 0 (Monday) to 6 (Sunday).
+        mode is "circadian", "colour" or "off". The alarm lives in the bulb.
+        """
+        if not 0 <= slot < ALARM_SLOTS:
+            raise HomeAssistantError(f"Alarm slot must be 0 to {ALARM_SLOTS - 1}")
+        if not weekdays:
+            raise HomeAssistantError("Choose at least one weekday")
+        # For each chosen local weekday find the same moment in UTC; the UTC
+        # weekday can differ (local 00:30 is the evening before in UTC).
+        now = dt_util.now()
+        mask = 0
+        utc_time = None
+        for weekday in set(weekdays):
+            day = now.date() + datetime.timedelta(days=(weekday - now.weekday()) % 7)
+            local = dt_util.as_local(
+                datetime.datetime.combine(day, local_time, tzinfo=now.tzinfo)
+            )
+            utc = dt_util.as_utc(local)
+            utc_time = utc
+            mask |= 1 << ((utc.weekday() + 1) % 7)  # Sunday=1, Monday=2, ...
+        assert utc_time is not None
+        if mode == "circadian":
+            command, payload = CMD_ENABLE_CIRCADIAN, bytes([1])
+        elif mode == "off":
+            command, payload = CMD_SET_COLOR, bytes([0, 0, 0, 0, 0, 0, 0])
+        else:
+            r, g, b, w, level = normalize_for_bulb(rgbw, brightness)
+            command, payload = CMD_SET_COLOR, bytes([r, g, b, w, level, 0, 0])
+        key = self.network_key
+        action_idx = ALARM_ACTION_BASE + slot
+        packets: list[Packet] = [
+            (
+                lambda seq: start_action_packets(key, seq, action_idx, command, payload),
+                True,
+            ),
+            (
+                lambda seq: set_daily_alarm(
+                    key, seq, slot, action_idx, utc_time.hour, utc_time.minute, mask
+                ),
+                True,
+            ),
+        ]
+        await self.manager.async_send(self.address, packets)
+
+    async def async_clear_alarms(self, slot: int | None = None) -> None:
+        """Delete one alarm, or all of them when no slot is given."""
+        key = self.network_key
+        if slot is None:
+            packets: list[Packet] = [(lambda seq: delete_all_alarms(key, seq), True)]
+        else:
+            packets = [(lambda seq: delete_alarm(key, seq, slot), True)]
+        await self.manager.async_send(self.address, packets)
+
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
         key = self.network_key
-        now = int(time.time())
+        # The time is taken when the packet is sent, not before the connection
+        # was made (that took a few seconds and the bulb ended up behind).
         await self.manager.async_send(
-            self.address, [(lambda seq: set_date_time(key, seq, now), True)]
+            self.address,
+            [(lambda seq: set_date_time(key, seq, round(time.time())), True)],
         )
 
     async def async_set_circadian(self, enabled: bool) -> None:

@@ -5,7 +5,12 @@
 **New**
 - **Fade (transition):** the light supports `transition` now. A `light.turn_on` or `light.turn_off` with a transition time makes the bulb fade by itself (the bulb's command 37, tried on a real bulb). Colour, brightness and off all fade.
 
+- **Alarms inside the bulb:** `ilumi.set_alarm` sets a daily alarm (time, weekdays, slot 0 to 7) that the bulb runs by itself, without Home Assistant: start circadian, set a colour or switch off. `ilumi.clear_alarms` deletes one or all. You give the time in your local time; the integration turns it into UTC for the bulb (the bulb has no time zone). After the clock change in spring and autumn the alarm must be set again, or it is an hour off.
+- **Clock is set more exactly:** the time is taken when the packet is sent, not before the connection is made. Before, the bulb was set 3 to 5 seconds behind.
+
 **Findings**
+- Alarms (command 9): index, action index, hour, minute, weekdays mask (Sunday = 1 ... Saturday = 64). Hour and minute are **BCD** (14:17 is `14 17`) in UTC. The plain number format never fired (tested twice); BCD fired on the minute. The alarm runs a stored action (the same format as the start action), here action 20 + slot.
+- The bulb's clock is accurate: a few seconds off over hours. What looked like drift was mostly the delay of setting the clock.
 - Fade (command 37): time (2 bytes, milliseconds), unit (0 = ms, 1 = s), r g b w, brightness, 0, delay (seconds).
 - Brightness alone (command 61, one byte) works on a real bulb: the colour stays, the brightness changes with a short fade. The light keeps using the colour command for brightness.
 - Node id (command 22) and group ids (command 25) are readable. A bulb answered node 4 and group 1.

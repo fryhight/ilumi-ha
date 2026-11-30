@@ -130,6 +130,46 @@
           "description": "Seconds to wait for answers."
         }
       }
+    },
+    "set_alarm": {
+      "name": "Set alarm",
+      "description": "Daily alarm that lives inside the bulb and works without Home Assistant. Time is in your local time zone; the bulb gets it as UTC. After a clock change in spring or autumn, set it again.",
+      "fields": {
+        "time": {
+          "name": "Time",
+          "description": "Local time, e.g. 06:30."
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "Alarm number 0 to 7. Setting a used slot replaces it."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Weekdays (mon to sun). Default: every day."
+        },
+        "mode": {
+          "name": "Action",
+          "description": "circadian, colour or off."
+        },
+        "rgb_color": {
+          "name": "Colour",
+          "description": "Colour for the action colour."
+        },
+        "brightness": {
+          "name": "Brightness",
+          "description": "1 to 255, for the action colour."
+        }
+      }
+    },
+    "clear_alarms": {
+      "name": "Clear alarms",
+      "description": "Delete one alarm, or all alarms of the bulb when no slot is given.",
+      "fields": {
+        "slot": {
+          "name": "Slot",
+          "description": "Alarm number 0 to 7. Empty: delete all."
+        }
+      }
     }
   }
 }

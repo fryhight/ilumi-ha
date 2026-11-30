@@ -22,8 +22,11 @@ CMD_TURN_ON = 4
 CMD_TURN_OFF = 5
 CMD_SET_COLOR_PATTERN = 7
 CMD_START_COLOR_PATTERN = 8
+CMD_SET_DAILY_ALARM = 9
 CMD_SET_DATE_TIME = 12
 CMD_GET_DATE_TIME = 13
+CMD_DELETE_ALARM = 14
+CMD_DELETE_ALL_ALARMS = 15
 CMD_GET_BULB_COLOR = 16
 CMD_CANDLE_MODE = 35
 CMD_SET_COLOR_SMOOTH = 37
@@ -196,6 +199,47 @@ def start_action_packets(
     inner = bytes(5) + bytes([command]) + payload
     action = struct.pack("<BBHBBH", action_idx, 0xFF, 0, 0, 0, len(inner)) + inner
     return chunked_message(network_key, seq, CMD_ADD_ACTION, action)
+
+
+def to_bcd(value: int) -> int:
+    """Binary coded decimal: 14 becomes 0x14. The bulb reads alarm times so."""
+    return ((value // 10) << 4) | (value % 10)
+
+
+def set_daily_alarm(
+    network_key: int,
+    seq: int,
+    alarm_idx: int,
+    action_idx: int,
+    hour_utc: int,
+    minute_utc: int,
+    days_mask: int,
+) -> bytes:
+    """SET_DAILY_ALARM: run a stored action every day at a time of the bulb's clock.
+
+    The time is UTC (the bulb's clock) as binary coded decimal; the plain
+    number format was tested on a real bulb and never fires. Days mask:
+    Sunday=1, Monday=2, Tuesday=4, ... Saturday=64, 127 for every day.
+    """
+    return pack_header(network_key, seq, CMD_SET_DAILY_ALARM) + bytes(
+        [
+            alarm_idx & 0xFF,
+            action_idx & 0xFF,
+            to_bcd(hour_utc),
+            to_bcd(minute_utc),
+            days_mask & 0x7F,
+        ]
+    )
+
+
+def delete_alarm(network_key: int, seq: int, alarm_idx: int) -> bytes:
+    """DELETE_ALARM: remove one alarm."""
+    return pack_header(network_key, seq, CMD_DELETE_ALARM) + bytes([alarm_idx & 0xFF])
+
+
+def delete_all_alarms(network_key: int, seq: int) -> bytes:
+    """DELETE_ALL_ALARMS: remove every alarm."""
+    return pack_header(network_key, seq, CMD_DELETE_ALL_ALARMS)
 
 
 def default_action(network_key: int, seq: int, action_idx: int) -> bytes:

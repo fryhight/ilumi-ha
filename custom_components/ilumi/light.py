@@ -38,6 +38,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    ALARM_SLOTS,
     LAB_ALLOWED_COMMANDS,
     CIRCADIAN_DISPLAY_PROFILE,
     CIRCADIAN_DISPLAY_REFRESH_MINUTES,
@@ -88,6 +89,8 @@ SERVICE_SYNC_TIME = "sync_time"
 SERVICE_SET_CIRCADIAN = "set_circadian"
 SERVICE_UPLOAD_PROFILE = "upload_day_profile"
 SERVICE_READ_STATUS = "read_status"
+SERVICE_SET_ALARM = "set_alarm"
+SERVICE_CLEAR_ALARMS = "clear_alarms"
 ATTR_ENABLED = "enabled"
 ATTR_PROFILE = "profile"
 _COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
@@ -157,6 +160,37 @@ async def async_setup_entry(
         supports_response=SupportsResponse.ONLY,
     )
     platform.async_register_entity_service(
+        SERVICE_SET_ALARM,
+        {
+            vol.Required("time"): cv.time,
+            vol.Optional("slot", default=0): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=ALARM_SLOTS - 1)
+            ),
+            vol.Optional("days", default=list(_WEEKDAYS)): vol.All(
+                cv.ensure_list, [vol.In(list(_WEEKDAYS))], vol.Length(min=1)
+            ),
+            vol.Optional("mode", default="circadian"): vol.In(
+                ["circadian", "colour", "off"]
+            ),
+            vol.Optional("rgb_color"): vol.All(
+                vol.ExactSequence((cv.byte, cv.byte, cv.byte)), vol.Coerce(tuple)
+            ),
+            vol.Optional("brightness", default=255): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=255)
+            ),
+        },
+        "async_set_alarm",
+    )
+    platform.async_register_entity_service(
+        SERVICE_CLEAR_ALARMS,
+        {
+            vol.Optional("slot"): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=ALARM_SLOTS - 1)
+            )
+        },
+        "async_clear_alarms",
+    )
+    platform.async_register_entity_service(
         SERVICE_UPLOAD_PROFILE,
         {
             vol.Required(ATTR_PROFILE): vol.All(
@@ -165,6 +199,9 @@ async def async_setup_entry(
         },
         "async_upload_day_profile",
     )
+
+
+_WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 
 class IlumiLight(LightEntity, RestoreEntity):
@@ -565,6 +602,30 @@ class IlumiLight(LightEntity, RestoreEntity):
             "sent": f"command {command} payload {data.hex() or '-'}",
             "answers": [describe_notification(a) for a in answers],
         }
+
+    async def async_set_alarm(
+        self,
+        time: Any,
+        slot: int,
+        days: list[str],
+        mode: str,
+        brightness: int,
+        rgb_color: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Set a daily alarm inside the bulb (time in Home Assistant's time zone)."""
+        r, g, b = rgb_color or (255, 255, 255)
+        await self._bulb.async_set_alarm(
+            slot,
+            time,
+            [_WEEKDAYS[d] for d in days],
+            mode,
+            (r, g, b, 0),
+            brightness,
+        )
+
+    async def async_clear_alarms(self, slot: int | None = None) -> None:
+        """Delete one alarm of the bulb, or all of them."""
+        await self._bulb.async_clear_alarms(slot)
 
     async def async_read_status(self) -> None:
         """Ask the bulb what it knows and show the answers as a notification."""

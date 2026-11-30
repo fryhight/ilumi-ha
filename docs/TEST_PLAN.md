@@ -18,7 +18,11 @@ sending colours, and every colour ends the bulb's circadian mode.
 | Wrong action format (without header) | the bulb stays dark at power-up, fixed by default action 0xFF |
 | Alarms (binary and BCD time) | stored, but did not fire |
 
+- Alarm (BCD, UTC) fires on the minute and runs the stored action (colour changed). Plain number format does not fire.
+- Clock: after setting it was 4 s behind (delay of the connection), then stable within a second over minutes.
+
 ## To do
+- `ilumi.set_alarm` through Home Assistant on a real bulb (local time to UTC, weekdays, circadian action), and after a power cut.
 
 1. **Bulb in the bedroom** (needs a Bluetooth proxy in range): Set clock, Always circadian on, Start circadian, power cut.
 2. **Long run:** leave a bulb on Always circadian for a day. Does the colour follow the day without a jump at midnight? Does the displayed colour in Home Assistant stay close to what you see?

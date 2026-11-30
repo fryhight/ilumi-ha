@@ -60,3 +60,53 @@ send_command:
         number:
           min: 0
           max: 10
+
+set_alarm:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    time:
+      required: true
+      example: "06:30:00"
+      selector:
+        time:
+    slot:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 7
+    days:
+      default: [mon, tue, wed, thu, fri, sat, sun]
+      selector:
+        select:
+          multiple: true
+          options: [mon, tue, wed, thu, fri, sat, sun]
+    mode:
+      default: circadian
+      selector:
+        select:
+          options: [circadian, colour, "off"]
+    rgb_color:
+      selector:
+        color_rgb:
+    brightness:
+      default: 255
+      selector:
+        number:
+          min: 1
+          max: 255
+
+clear_alarms:
+  target:
+    entity:
+      integration: ilumi
+      domain: light
+  fields:
+    slot:
+      selector:
+        number:
+          min: 0
+          max: 7

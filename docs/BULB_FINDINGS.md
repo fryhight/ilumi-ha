@@ -48,6 +48,15 @@ Without the 6-byte header the bulb ran the action wrongly and stayed dark at
 power-up. Setting the default action to `0xFF` and deleting the action
 (command 51 with the index) brings a bulb back.
 
+## Alarms
+
+- `SET_DAILY_ALARM` (command 9): `alarm index, action index, hour, minute, weekday mask`. Hour and minute are **BCD** and in **UTC** (the bulb has no time zone). Mask: Sunday = 1, Monday = 2, ... Saturday = 64, 127 = every day.
+- Tested on a real bulb: with the plain number format (`0e 11` for 14:17) nothing happens, with BCD (`14 17`) the action ran on the minute (lamp changed to the stored colour).
+- The alarm runs a stored action (command 50, same format as the start action, with the 6-byte command header). The integration uses action 20 + alarm slot.
+- Delete: command 14 (one, payload = index) and 15 (all). Read: command 75 with the index; empty memory answers `deadbeef`.
+- Local midnight crosses the UTC date: Monday 00:30 in Germany in winter is Sunday 23:30 UTC, so the weekday mask is turned as well.
+- Not tried: calendar events (command 10, one time).
+
 ## Fade and brightness
 
 - **Fade** (command 37), payload: time (2 bytes, little endian), unit (1 byte, 0 = milliseconds, 1 = seconds), r, g, b, w, brightness, 0, delay in seconds. Tried: green to blue over 5 s and blue to red over 8 s, both faded smoothly.

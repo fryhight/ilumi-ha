@@ -90,3 +90,7 @@ LAB_ALLOWED_COMMANDS = frozenset(
 # long to wait after the last colour change before it is written.
 START_ACTION_INDEX = 10
 START_ACTION_DELAY_SECONDS = 4
+
+# Alarms: slot n (0 to 7) runs the stored action ALARM_ACTION_BASE + n.
+ALARM_SLOTS = 8
+ALARM_ACTION_BASE = 20
