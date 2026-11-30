@@ -185,6 +185,7 @@ class IlumiLight(LightEntity, RestoreEntity):
     ) -> None:
         self._manager = manager
         self._bulb = bulb
+        self._known_always = bulb.always
         self._address: str = subentry.data[CONF_ADDRESS]
         self._network_key: int = entry.data[CONF_NETWORK_KEY]
         model: str = subentry.data.get(CONF_MODEL, MODEL_A19)
@@ -237,7 +238,8 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(seconds=PRESENCE_CHECK_SECONDS),
             )
         )
-        self.async_on_remove(self._bulb.async_add_listener(self._async_show_circadian))
+        self._known_always = self._bulb.always
+        self.async_on_remove(self._bulb.async_add_listener(self._async_bulb_changed))
         self.async_on_remove(
             async_track_time_interval(
                 self.hass,
@@ -258,6 +260,19 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._want_on = self._attr_is_on
         self._want_brightness = self._attr_brightness
         self._want_rgbw = self._attr_rgbw_color  # type: ignore[assignment]
+
+    @callback
+    def _async_bulb_changed(self) -> None:
+        """The shared bulb state changed: follow it."""
+        if self._bulb.always != self._known_always:
+            self._known_always = self._bulb.always
+            self._async_teach_start(
+                bool(self._attr_is_on),
+                self._attr_effect,
+                self._attr_rgbw_color,
+                self._attr_brightness or 255,
+            )
+        self._async_show_circadian()
 
     @callback
     def _async_show_circadian(self) -> None:
@@ -450,6 +465,22 @@ class IlumiLight(LightEntity, RestoreEntity):
                 self._attr_rgbw_color = rgbw
                 self._attr_brightness = brightness
             self.async_write_ha_state()
+        self._async_teach_start(want_on, effect, rgbw, brightness)
+
+    @callback
+    def _async_teach_start(self, want_on: bool, effect, rgbw, brightness) -> None:
+        """Let the bulb remember its power-up behaviour itself.
+
+        With "always circadian" it starts its circadian mode, otherwise it
+        starts with the colour that was set last, without a white flash.
+        """
+        if self._bulb.always:
+            kind: tuple = ("circadian",)
+        elif want_on and effect is None:
+            kind = ("colour", tuple(rgbw), int(brightness))
+        else:
+            return
+        self.hass.async_create_task(self._bulb.async_store_start(kind))
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""

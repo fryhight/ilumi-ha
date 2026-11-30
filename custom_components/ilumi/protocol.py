@@ -28,6 +28,8 @@ CMD_GET_BULB_COLOR = 16
 CMD_CANDLE_MODE = 35
 CMD_GET_DEVICE_INFO = 40
 CMD_ENABLE_CIRCADIAN = 42
+CMD_ADD_ACTION = 50
+CMD_SET_DEFAULT_ACTION_IDX = 56
 CMD_GET_HARDWARE_TYPE = 70
 CMD_GET_ALARM_DATA = 75
 CMD_DATA_CHUNK = 52
@@ -154,6 +156,26 @@ def chunked_message(network_key: int, seq: int, command: int, payload: bytes) ->
             + struct.pack("<HH10s", len(message), offset, chunk)
         )
     return packets
+
+
+def start_action_packets(
+    network_key: int, seq: int, action_idx: int, command: int, payload: bytes
+) -> list[bytes]:
+    """Store an action that the bulb runs by itself at power-up.
+
+    The action holds one complete command: a 6-byte header (key, sequence
+    number and command, here zero except for the command) and its payload.
+    Found out on a real bulb. Without the header the bulb ran the action
+    wrongly and stayed dark. Returns the chunk packets for the upload.
+    """
+    inner = bytes(5) + bytes([command]) + payload
+    action = struct.pack("<BBHBBH", action_idx, 0xFF, 0, 0, 0, len(inner)) + inner
+    return chunked_message(network_key, seq, CMD_ADD_ACTION, action)
+
+
+def default_action(network_key: int, seq: int, action_idx: int) -> bytes:
+    """SET_DEFAULT_ACTION_IDX: the action to run at power-up (0xFF: none)."""
+    return pack_header(network_key, seq, CMD_SET_DEFAULT_ACTION_IDX) + bytes([action_idx])
 
 
 def normalize_for_bulb(rgbw, brightness):

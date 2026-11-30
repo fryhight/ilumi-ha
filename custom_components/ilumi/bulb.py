@@ -15,7 +15,14 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import CLOCK_TOLERANCE_SECONDS, DOMAIN
+import asyncio
+
+from .const import (
+    CLOCK_TOLERANCE_SECONDS,
+    DOMAIN,
+    START_ACTION_DELAY_SECONDS,
+    START_ACTION_INDEX,
+)
 from .manager import IlumiManager, Packet
 from .protocol import (
     CMD_ENABLE_CIRCADIAN,
@@ -24,6 +31,10 @@ from .protocol import (
     CMD_GET_DATE_TIME,
     CMD_GET_DEVICE_INFO,
     CMD_GET_HARDWARE_TYPE,
+    CMD_SET_COLOR,
+    default_action,
+    normalize_for_bulb,
+    start_action_packets,
     describe_notification,
     enable_circadian,
     parse_clock_and_circadian,
@@ -51,6 +62,9 @@ class IlumiBulb:
         # on again, the bulb goes back into its circadian mode.
         self.always = True
         self._listeners: list[Callable[[], None]] = []
+        # What the bulb starts with after a power cut, as far as we know.
+        self._start_kind: tuple | None = None
+        self._start_generation = 0
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
@@ -82,6 +96,42 @@ class IlumiBulb:
         if self.always != value:
             self.always = value
             self._notify()
+
+    async def async_store_start(self, kind: tuple) -> None:
+        """Teach the bulb what to do at power-up, after a short pause.
+
+        kind is ("circadian",) or ("colour", (r, g, b, w), brightness). A
+        slider fires many changes, so the write waits until it was quiet for
+        a few seconds. Nothing is sent when the bulb already has this.
+        """
+        if kind == self._start_kind:
+            return
+        self._start_generation += 1
+        generation = self._start_generation
+        await asyncio.sleep(START_ACTION_DELAY_SECONDS)
+        if generation != self._start_generation:
+            return
+        key = self.network_key
+        if kind[0] == "circadian":
+            command, payload = CMD_ENABLE_CIRCADIAN, bytes([1])
+        else:
+            r, g, b, w, level = normalize_for_bulb(kind[1], kind[2])
+            command, payload = CMD_SET_COLOR, bytes([r, g, b, w, level, 0, 0])
+        packets: list[Packet] = [
+            (
+                lambda seq: start_action_packets(
+                    key, seq, START_ACTION_INDEX, command, payload
+                ),
+                True,
+            ),
+            (lambda seq: default_action(key, seq, START_ACTION_INDEX), True),
+        ]
+        try:
+            await self.manager.async_send(self.address, packets)
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not store the start action of %s: %s", self.address, err)
+            return
+        self._start_kind = kind
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
