@@ -10,7 +10,7 @@
 - **The light shows its alarms:** the attribute `alarms` of the light lists the alarms the bulb holds (slot, local time, weekdays, action number). They are read when Home Assistant starts, when the bulb comes back after a power cut, after `set_alarm` / `clear_alarms` and with the button "Read status".
 - **Clock is set more exactly:** the time is taken when the packet is sent, not before the connection is made. Before, the bulb was set 3 to 5 seconds behind.
 
-- **`ilumi.send_via_proxy` (experiment):** one bulb passes a colour on to another bulb through the Bluetooth mesh (command 28, layout from the ilumi-sdk). Meant to find out whether a bulb out of reach of the Bluetooth proxy can be controlled through a bulb that is in reach.
+- **`ilumi.send_via_proxy` (experiment):** one bulb passes a colour on to another bulb through the Bluetooth mesh (command 28, layout from the ilumi-sdk); with `command` and `payload` it passes on any allowed command, e.g. a read. Meant to find out whether a bulb out of reach of the Bluetooth proxy can be controlled through a bulb that is in reach.
 
 **Findings**
 - Mesh neighbours (command 31): an answer holds 8 bytes per neighbour (address little endian, hops, RSSI as a signed byte). A bulb saw its neighbour at 1 hop and -95 dBm, which is very weak.

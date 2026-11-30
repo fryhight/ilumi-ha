@@ -164,6 +164,10 @@ async def async_setup_entry(
         "send_via_proxy",
         {
             vol.Required("target_address"): cv.string,
+            vol.Optional("command"): vol.All(
+                vol.Coerce(int), vol.In(sorted(LAB_ALLOWED_COMMANDS))
+            ),
+            vol.Optional("payload", default=""): cv.string,
             vol.Optional("rgb_color", default=(255, 255, 255)): vol.All(
                 vol.ExactSequence((cv.byte, cv.byte, cv.byte)), vol.Coerce(tuple)
             ),
@@ -654,16 +658,30 @@ class IlumiLight(LightEntity, RestoreEntity):
         rgb_color: tuple[int, int, int],
         brightness: int,
         wait: float,
+        command: int | None = None,
+        payload: str = "",
     ) -> dict[str, Any]:
-        """Experiment: set a colour on another bulb through this bulb (mesh)."""
+        """Experiment: send a command to another bulb through this bulb (mesh).
+
+        Without command a colour is set. With command (and hex payload) any
+        allowed command is passed on, e.g. 16 to read the colour.
+        """
         key = self._network_key
         r, g, b = rgb_color
         try:
+            data = bytes.fromhex(payload.replace(" ", ""))
+        except ValueError as err:
+            raise HomeAssistantError(f"Payload is not hex: {err}") from err
+
+        def _inner(seq: int) -> bytes:
+            inner_seq = (seq + 2 * 40) & 0xFE
+            if command is None:
+                return set_color(key, inner_seq, r, g, b, 0, brightness)
+            return pack_header(key, inner_seq, command) + data
+
+        try:
             factory = lambda seq: proxy_message(
-                key,
-                seq,
-                target_address.upper(),
-                set_color(key, (seq + 2 * 40) & 0xFE, r, g, b, 0, brightness),
+                key, seq, target_address.upper(), _inner(seq)
             )
             answers = await self._manager.async_query(
                 self._address, [(factory, True)], wait
@@ -671,7 +689,12 @@ class IlumiLight(LightEntity, RestoreEntity):
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
         return {
-            "sent": f"colour {r},{g},{b} brightness {brightness} to {target_address} via {self._address}",
+            "sent": (
+                f"command {command} payload {data.hex() or '-'}"
+                if command is not None
+                else f"colour {r},{g},{b} brightness {brightness}"
+            )
+            + f" to {target_address} via {self._address}",
             "answers": [describe_notification(a) for a in answers],
         }
 

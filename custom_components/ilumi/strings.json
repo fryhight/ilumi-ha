@@ -179,6 +179,14 @@
           "name": "Target address",
           "description": "Bluetooth address of the bulb that should get the colour, e.g. C3:22:40:8D:BE:7A."
         },
+        "command": {
+          "name": "Command",
+          "description": "Command to pass on, e.g. 16 to read the colour. Empty: set the colour."
+        },
+        "payload": {
+          "name": "Payload",
+          "description": "Hex bytes after the 6-byte header."
+        },
         "rgb_color": {
           "name": "Colour",
           "description": "Colour to set."

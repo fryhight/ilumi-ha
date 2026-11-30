@@ -122,6 +122,15 @@ send_via_proxy:
       example: "C3:22:40:8D:BE:7A"
       selector:
         text:
+    command:
+      selector:
+        number:
+          min: 0
+          max: 255
+    payload:
+      example: "01ff00"
+      selector:
+        text:
     rgb_color:
       selector:
         color_rgb:
