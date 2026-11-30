@@ -249,6 +249,9 @@ class IlumiLight(LightEntity, RestoreEntity):
     ) -> None:
         self._manager = manager
         self._bulb = bulb
+        self._entry = entry
+        self._subentry = subentry
+        self._model_checked = False
         self._known_always = bulb.always
         self._address: str = subentry.data[CONF_ADDRESS]
         self._network_key: int = entry.data[CONF_NETWORK_KEY]
@@ -373,6 +376,9 @@ class IlumiLight(LightEntity, RestoreEntity):
     @callback
     def _async_check_presence(self, _now: datetime) -> None:
         """Safety net next to the two callbacks: ask whether the bulb is heard."""
+        if self._attr_available and not self._model_checked:
+            self._model_checked = True
+            self.hass.async_create_task(self._async_check_model())
         present = bluetooth.async_address_present(
             self.hass, self._address, connectable=True
         )
@@ -391,6 +397,33 @@ class IlumiLight(LightEntity, RestoreEntity):
             self._async_bulb_gone(None)
         else:
             self.hass.async_create_task(self._manager.async_find_relay(self._address))
+
+    async def _async_check_model(self) -> None:
+        """Take the shape (A19 or BR30) from the bulb itself, once.
+
+        The bulb reports its hardware type. When that differs from what was
+        chosen at setup, the setup is corrected (the icon and the model of
+        the device follow after the integration reloads).
+        """
+        try:
+            model = await self._bulb.async_read_model()
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not read the shape of %s: %s", self._address, err)
+            self._model_checked = False  # try again at the next check
+            return
+        if model is None or model == self._subentry.data.get(CONF_MODEL):
+            return
+        _LOGGER.info(
+            "Ilumi bulb %s is a %s (was set up as %s), correcting",
+            self._address,
+            model,
+            self._subentry.data.get(CONF_MODEL),
+        )
+        self.hass.config_entries.async_update_subentry(
+            self._entry,
+            self._subentry,
+            data={**self._subentry.data, CONF_MODEL: model},
+        )
 
     @callback
     def _async_bulb_gone(self, _info: Any) -> None:

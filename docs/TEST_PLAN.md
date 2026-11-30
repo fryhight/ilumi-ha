@@ -36,6 +36,8 @@ sending colours, and every colour ends the bulb's circadian mode.
 
 7. **Mesh fallback:** a bulb that the proxy does not hear (bedroom upstairs), with another bulb nearby that is heard. Wait a few minutes after the update: the light should become available. Turn it on, change the colour, switch Always circadian. Then switch off the relay bulb: the light should become unavailable after a while. Check `light.turn_on` with a colour, "Read status" and the colour shown in Home Assistant.
 
+8. **Shape from the bulb:** add a bulb with the wrong shape selected. The device should show the right model (A19 or BR30) and the icon of a BR30 is the spot bulb. Existing bulbs are corrected once, without anything to do.
+
 ## Commands for the notes
 
 ```yaml

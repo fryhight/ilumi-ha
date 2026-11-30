@@ -23,6 +23,7 @@ from .const import (
     ALARM_SLOTS,
     CLOCK_TOLERANCE_SECONDS,
     DOMAIN,
+    HARDWARE_MODELS,
     START_ACTION_DELAY_SECONDS,
     START_ACTION_INDEX,
 )
@@ -39,6 +40,7 @@ from .protocol import (
     delete_alarm,
     delete_all_alarms,
     parse_alarm_answers,
+    parse_hardware_type,
     normalize_for_bulb,
     set_daily_alarm,
     start_action_packets,
@@ -343,6 +345,27 @@ class IlumiBulb:
         circadian, _clock = parse_clock_and_circadian(answers)
         if circadian is not None:
             self.async_set_known_circadian(circadian)
+
+    async def async_read_model(self) -> str | None:
+        """The shape of the bulb (A19 or BR30) as the bulb reports it, or None.
+
+        None when the bulb does not answer or reports a number that is not
+        known. Works through the mesh too.
+        """
+        key = self.network_key
+        answers = await self.manager.async_query(
+            self.address,
+            [(lambda seq: read_command(key, seq, CMD_GET_HARDWARE_TYPE), True)],
+            3.0,
+            expect={CMD_GET_HARDWARE_TYPE},
+        )
+        value = parse_hardware_type(answers)
+        model = HARDWARE_MODELS.get(value) if value is not None else None
+        if value is not None and model is None:
+            _LOGGER.warning(
+                "Ilumi bulb %s reports the unknown hardware type %s", self.address, value
+            )
+        return model
 
     async def async_read_status(self) -> None:
         """Ask the bulb what it knows and show the answers as a notification.

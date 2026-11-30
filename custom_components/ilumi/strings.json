@@ -37,7 +37,7 @@
           "description": "Name the bulb and pick its shape. Keep \"Set up the bulb now\" ticked for a reset bulb. Untick it only for a bulb that already has the network key of this entry.",
           "data": {
             "name": "Name",
-            "model": "Shape",
+            "model": "Shape (only used if the bulb does not report it)",
             "setup": "Set up the bulb now"
           }
         },
@@ -47,7 +47,7 @@
           "data": {
             "address": "Bluetooth address",
             "name": "Name",
-            "model": "Shape",
+            "model": "Shape (only used if the bulb does not report it)",
             "setup": "Set up the bulb now"
           }
         },
@@ -55,7 +55,7 @@
           "title": "Edit bulb",
           "data": {
             "name": "Name",
-            "model": "Shape"
+            "model": "Shape (only used if the bulb does not report it)"
           }
         }
       },

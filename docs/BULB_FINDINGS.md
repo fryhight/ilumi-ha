@@ -73,7 +73,7 @@ power-up. Setting the default action to `0xFF` and deleting the action
 
 ## Other findings
 
-- Hardware type (command 70): 2 for A19 and for BR30. The shape cannot be told apart.
+- Hardware type (command 70): 2 on three A19 bulbs, 3 on a BR30 bulb (answer: command, 0, length 2, uint16). Used to choose the shape automatically.
 - Alarm memory (command 75 with an index): `0xdeadbeef` while empty.
 - Alarms (command 9: index, action, hour, minute, days mask) are accepted and stored,
   but did not fire with a binary time and with a BCD time (UTC, every day).

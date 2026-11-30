@@ -518,3 +518,11 @@ def parse_neighbours(answers) -> dict[str, tuple[int, int]]:
             address = ":".join(f"{b:02X}" for b in entry[0:6][::-1])
             result[address] = (entry[6], struct.unpack("b", entry[7:8])[0])
     return result
+
+
+def parse_hardware_type(answers) -> int | None:
+    """The hardware type a bulb reports (command 70), or None."""
+    for data in answers:
+        if len(data) >= 6 and data[0] == CMD_GET_HARDWARE_TYPE:
+            return struct.unpack("<H", data[4:6])[0]
+    return None

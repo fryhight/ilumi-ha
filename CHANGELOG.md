@@ -14,7 +14,10 @@
 
 - **Mesh fallback:** a bulb that no Bluetooth proxy hears is reached through another bulb that is heard and has it as mesh neighbour (commands 31 and 28). Direct is always tried first; the relay is chosen by the integration itself (strongest neighbour signal, no setting), so a bulb that is switched off is simply not used. Commands and short reads (colour, clock, circadian state, device info) work this way, and the light shows as available while a relay hears it. Long answers (the alarm list) are not passed on, so alarms of such a bulb stay unknown. The neighbour tables are asked at most every 5 minutes.
 
+- **Shape (A19 or BR30) from the bulb:** the bulb reports its hardware type (command 70): 2 is an A19, 3 is a BR30. When a bulb is added, the integration reads it and uses it instead of the shape you picked (the pick is only the fallback for a bulb that does not answer or reports an unknown number). Bulbs that are already set up are checked once when they are first reachable, and the setup is corrected if it differs (the entry reloads once).
+
 **Findings**
+- Hardware type (command 70): 2 on three A19 bulbs, 3 on a BR30 bulb. The earlier note "the same number for both" was wrong: the bulb that was thought to be a BR30 is an A19.
 - Mesh forwarding (command 28) works between real bulbs: a colour sent through one bulb arrived at another one in the bathroom and one upstairs (-80 dBm). The target answers through the relay (command 28 with the target's address, then the answer as command number plus payload; the same answer follows as chunks 66 and 67 and the answers come twice).
 - Mesh neighbours (command 31): an answer holds 8 bytes per neighbour (address little endian, hops, RSSI as a signed byte). A bulb saw its neighbour at 1 hop and -95 dBm, which is very weak.
 - Alarms (command 9): index, action index, hour, minute, weekdays mask (Sunday = 1 ... Saturday = 64). Hour and minute are **BCD** (14:17 is `14 17`) in UTC. The plain number format never fired (tested twice); BCD fired on the minute. The alarm runs a stored action (the same format as the start action), here action 20 + slot.

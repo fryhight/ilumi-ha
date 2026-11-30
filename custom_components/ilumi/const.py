@@ -14,6 +14,9 @@ MODEL_A19 = "A19"
 MODEL_BR30 = "BR30"
 MODELS = [MODEL_A19, MODEL_BR30]
 # Icon of the light entity per shape. The tall bulb keeps the default icon.
+# What the bulb says about itself (command 70). Seen on real bulbs: 2 on
+# three A19 bulbs, 3 on a BR30 bulb. Unknown numbers are not interpreted.
+HARDWARE_MODELS = {2: MODEL_A19, 3: MODEL_BR30}
 MODEL_ICONS = {MODEL_A19: None, MODEL_BR30: "mdi:lightbulb-spot"}
 
 # Taken from PROTOCOL.md of the ilumi-sdk project.

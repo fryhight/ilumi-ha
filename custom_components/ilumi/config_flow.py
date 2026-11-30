@@ -49,6 +49,7 @@ from .const import (
     CONF_SETUP,
     DEFAULT_CONNECTIONS,
     DOMAIN,
+    HARDWARE_MODELS,
     MAX_CONNECTIONS,
     MODEL_A19,
     MODELS,
@@ -60,7 +61,13 @@ from .const import (
     SUBENTRY_BULB,
 )
 from .manager import async_get_manager
-from .protocol import commission, set_color
+from .protocol import (
+    CMD_GET_HARDWARE_TYPE,
+    commission,
+    parse_hardware_type,
+    read_command,
+    set_color,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -428,13 +435,17 @@ class BulbSubentryFlow(ConfigSubentryFlow):
                         await self._async_commission(address, key, node_id)
                     except HomeAssistantError:
                         errors["base"] = "cannot_connect"
+                model = user_input[CONF_MODEL]
+                if not errors:
+                    # The bulb knows its own shape; the choice is only the fallback.
+                    model = await self._async_detect_model(address, key) or model
                 if not errors:
                     self._coloured.clear()
                     return self.async_create_entry(
                         title=user_input[CONF_NAME].strip() or address,
                         data={
                             CONF_ADDRESS: address,
-                            CONF_MODEL: user_input[CONF_MODEL],
+                            CONF_MODEL: model,
                             CONF_NODE_ID: node_id,
                         },
                         unique_id=format_mac(address),
@@ -471,6 +482,21 @@ class BulbSubentryFlow(ConfigSubentryFlow):
             }
         )
         return self.async_show_form(step_id="reconfigure", data_schema=schema)
+
+    async def _async_detect_model(self, address: str, key: int) -> str | None:
+        """Ask the bulb for its hardware type, None if it does not tell."""
+        manager = await async_get_manager(self.hass)
+        try:
+            answers = await manager.async_query(
+                address,
+                [(lambda seq: read_command(key, seq, CMD_GET_HARDWARE_TYPE), True)],
+                3.0,
+                expect={CMD_GET_HARDWARE_TYPE},
+            )
+        except HomeAssistantError:
+            return None
+        value = parse_hardware_type(answers)
+        return HARDWARE_MODELS.get(value) if value is not None else None
 
     async def _async_commission(self, address: str, key: int, node_id: int) -> None:
         """Write the network key into a (reset) bulb, then light it up.
