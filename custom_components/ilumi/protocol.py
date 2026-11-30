@@ -13,7 +13,9 @@ than one 20 byte write and is split into chunks (see pattern_packets).
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import struct
+import time
 
 CMD_SET_COLOR = 0
 CMD_TURN_ON = 4
@@ -253,14 +255,25 @@ def describe_notification(data: bytes) -> str:
         if command == CMD_GET_BULB_COLOR and len(data) >= 9:
             r, g, b, w, level = data[4:9]
             return f"colour: r={r} g={g} b={b} w={w} brightness={level}  [{raw}]"
-        if command == CMD_ENABLE_CIRCADIAN and len(data) >= 5:
-            return f"circadian mode: {'on' if data[4] else 'off'}  [{raw}]"
         if command == CMD_GET_DATE_TIME and len(data) >= 8:
             stamp = struct.unpack("<I", data[4:8])[0]
+            shown = datetime.fromtimestamp(stamp, timezone.utc)
+            off = stamp - int(time.time())
             return (
-                f"clock (layout is a guess, seconds since 1970 = {stamp}): "
-                f"{raw}"
+                f"clock: {shown:%Y-%m-%d %H:%M:%S} UTC, {off:+d} s compared with "
+                f"the real time  [{raw}]"
             )
+        if command == CMD_ENABLE_CIRCADIAN:
+            if len(data) >= 5:
+                return f"circadian mode: {'on' if data[4] else 'off'}  [{raw}]"
+            return f"circadian mode: the answer carries no on/off value  [{raw}]"
+        if command == CMD_GET_HARDWARE_TYPE and len(data) >= 6:
+            value = struct.unpack("<H", data[4:6])[0]
+            return f"hardware type: {value}  [{raw}]"
+        if command == CMD_GET_ALARM_DATA and len(data) >= 8:
+            if data[4:8] == bytes.fromhex("efbeadde"):
+                return f"alarm memory: empty (deadbeef)  [{raw}]"
+            return f"alarm memory: {data[4:].hex()}  [{raw}]"
     except struct.error:
         pass
     return f"command {command}: {raw}"
