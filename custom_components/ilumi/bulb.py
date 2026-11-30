@@ -97,7 +97,7 @@ class IlumiBulb:
             self.always = value
             self._notify()
 
-    async def async_store_start(self, kind: tuple) -> None:
+    async def async_store_start(self, kind: tuple, extra_delay: float = 0.0) -> None:
         """Teach the bulb what to do at power-up, after a short pause.
 
         kind is ("circadian",) or ("colour", (r, g, b, w), brightness). A
@@ -108,7 +108,7 @@ class IlumiBulb:
             return
         self._start_generation += 1
         generation = self._start_generation
-        await asyncio.sleep(START_ACTION_DELAY_SECONDS)
+        await asyncio.sleep(START_ACTION_DELAY_SECONDS + extra_delay)
         if generation != self._start_generation:
             return
         key = self.network_key

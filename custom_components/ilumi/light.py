@@ -481,10 +481,12 @@ class IlumiLight(LightEntity, RestoreEntity):
                 self._attr_rgbw_color = rgbw
                 self._attr_brightness = brightness
             self.async_write_ha_state()
-        self._async_teach_start(want_on, effect, rgbw, brightness)
+        self._async_teach_start(want_on, effect, rgbw, brightness, transition_ms / 1000)
 
     @callback
-    def _async_teach_start(self, want_on: bool, effect, rgbw, brightness) -> None:
+    def _async_teach_start(
+        self, want_on: bool, effect, rgbw, brightness, wait: float = 0.0
+    ) -> None:
         """Let the bulb remember its power-up behaviour itself.
 
         With "always circadian" it starts its circadian mode, otherwise it
@@ -496,7 +498,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             kind = ("colour", tuple(rgbw), int(brightness))
         else:
             return
-        self.hass.async_create_task(self._bulb.async_store_start(kind))
+        self.hass.async_create_task(self._bulb.async_store_start(kind, wait))
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
