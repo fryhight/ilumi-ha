@@ -34,6 +34,8 @@ sending colours, and every colour ends the bulb's circadian mode.
 5. **Own day profile:** `ilumi.upload_day_profile` with three points, watch the fades.
 6. **Effects after circadian:** pick an effect while circadian runs, then power cut. The bulb should start by its stored action (circadian or colour), not with the effect.
 
+7. **Mesh fallback:** a bulb that the proxy does not hear (bedroom upstairs), with another bulb nearby that is heard. Wait a few minutes after the update: the light should become available. Turn it on, change the colour, switch Always circadian. Then switch off the relay bulb: the light should become unavailable after a while. Check `light.turn_on` with a colour, "Read status" and the colour shown in Home Assistant.
+
 ## Commands for the notes
 
 ```yaml

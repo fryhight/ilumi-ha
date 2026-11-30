@@ -102,6 +102,7 @@ class IlumiBulb:
         self.manager = manager
         self.address = address
         self.network_key = network_key
+        manager.register_bulb(address, network_key)
         # The circadian mode is "wanted" when the user switched it on. It is
         # also what the integration brings back after a power cut.
         self.circadian = False

@@ -82,9 +82,15 @@ power-up. Setting the default action to `0xFF` and deleting the action
   The clock read-back of one BR30 bulb looked delayed by tens of seconds. That does
   not matter for a day-long colour rhythm, but a clock reading is not exact.
 
+## Mesh
+
+- Neighbour table (command 31, no payload): the answer is command 31, a size (uint16) and 8 bytes per neighbour: address (little endian), hops, RSSI (signed). Seen: neighbours at 1 hop, -95 dBm (bathroom bulb) and -80 dBm (bulb upstairs).
+- Forwarding (command 28): `ttl` (47 for inner messages up to 17 bytes, else 15), number of addresses (1), length (address plus inner message), address (little endian), the complete inner message with its own 6-byte header. The whole message goes out as data chunks. Colour commands and read commands reached bulbs in other rooms.
+- Answers of the target come back through the relay as command 28 (ttl, 1, address, length, command number, payload; no `0` and no length field in between), and again as chunks 66 and 67. Both arrive twice.
+- Not known yet: alarm lists through the mesh, and whether more than one hop works.
+
 ## Not tried
 
-Changing groups and node ids, mesh routing (command 28 and 68, one bulb forwards to
-others), reading the mesh neighbours (31), sending to another bulb through one (28), deleting patterns and actions, firmware update (DFU).
+Changing groups and node ids, mesh routing with command 68 (tree mesh proxy), deleting patterns and actions, firmware update (DFU).
 Erasing all user data (20) and the config command (65) are deliberately not
 reachable from `ilumi.send_command`.

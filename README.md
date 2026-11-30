@@ -53,6 +53,10 @@ Several bulbs with the same effect do not run in step, each starts when its list
 - Setting up writes a network key into the bulb. The protocol is taken from the reverse-engineered [ilumi-sdk](https://github.com/GimpyHand/ilumi-sdk), which warns that wrong setup commands can lock a bulb for good. This integration sends exactly the command that SDK sends.
 - Not affiliated with Ilumi. The logo belongs to its owners.
 
+## Bulbs out of reach (mesh)
+
+The bulbs form a Bluetooth mesh. A bulb that no Bluetooth proxy hears is reached through another bulb that is heard and has it as neighbour. Home Assistant finds the relay by itself, tries the direct way first and shows the light as available while a relay hears it. Answers that are long (the alarm list) do not come back this way. A relay has to be switched on, and a stable spot with a good signal (about -85 dBm or better) matters more than anything else.
+
 ## Settings
 
 **Parallel connections** (Ilumi entry, *Configure*): how many bulbs may be connected at the same time, 1 to 3. 1 is the default. 2 or 3 make scenes with many bulbs faster, but use more connection slots of your Bluetooth adapter or proxy.

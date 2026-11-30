@@ -12,7 +12,10 @@
 
 - **`ilumi.send_via_proxy` (experiment):** one bulb passes a colour on to another bulb through the Bluetooth mesh (command 28, layout from the ilumi-sdk); with `command` and `payload` it passes on any allowed command, e.g. a read. Meant to find out whether a bulb out of reach of the Bluetooth proxy can be controlled through a bulb that is in reach.
 
+- **Mesh fallback:** a bulb that no Bluetooth proxy hears is reached through another bulb that is heard and has it as mesh neighbour (commands 31 and 28). Direct is always tried first; the relay is chosen by the integration itself (strongest neighbour signal, no setting), so a bulb that is switched off is simply not used. Commands and short reads (colour, clock, circadian state, device info) work this way, and the light shows as available while a relay hears it. Long answers (the alarm list) are not passed on, so alarms of such a bulb stay unknown. The neighbour tables are asked at most every 5 minutes.
+
 **Findings**
+- Mesh forwarding (command 28) works between real bulbs: a colour sent through one bulb arrived at another one in the bathroom and one upstairs (-80 dBm). The target answers through the relay (command 28 with the target's address, then the answer as command number plus payload; the same answer follows as chunks 66 and 67 and the answers come twice).
 - Mesh neighbours (command 31): an answer holds 8 bytes per neighbour (address little endian, hops, RSSI as a signed byte). A bulb saw its neighbour at 1 hop and -95 dBm, which is very weak.
 - Alarms (command 9): index, action index, hour, minute, weekdays mask (Sunday = 1 ... Saturday = 64). Hour and minute are **BCD** (14:17 is `14 17`) in UTC. The plain number format never fired (tested twice); BCD fired on the minute. The alarm runs a stored action (the same format as the start action), here action 20 + slot.
 - Reading an alarm (command 75 with the slot): an empty slot answers `deadbeef` (command 75); a used slot answers with command 66 (16 bytes) plus command 67. In command 66: byte 4 of the data is the kind (2 = daily), byte 5 the action number, bytes 8 and 9 minute and hour as BCD in UTC, byte 13 the weekday mask.

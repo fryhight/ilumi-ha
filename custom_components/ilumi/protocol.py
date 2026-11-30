@@ -477,3 +477,44 @@ def proxy_message(
     ttl = 47 if len(inner) <= 17 else 15
     payload = struct.pack("<BBH", ttl, 1, 6 + len(inner)) + mac + inner
     return chunked_message(network_key, seq, CMD_PROXY_MSG, payload)
+
+
+def _mac_bytes(address: str) -> bytes:
+    """Bluetooth address as the bulbs send it: little endian."""
+    return bytes(int(part, 16) for part in address.split(":"))[::-1]
+
+
+def unwrap_proxy_answer(data: bytes, target: str) -> bytes | None:
+    """The answer of a bulb that was reached through another bulb (mesh).
+
+    The connected bulb passes the answer on as command 28: ttl, number of
+    addresses, the address of the answering bulb (little endian), length,
+    then the answer itself as command number plus payload. Returns the answer
+    in the layout of a direct answer (command, 0, length, payload), or None
+    when it is not an answer of this bulb.
+    """
+    if len(data) < 11 or data[0] != CMD_PROXY_MSG:
+        return None
+    if data[2:8] != _mac_bytes(target):
+        return None
+    length = struct.unpack("<H", data[8:10])[0]
+    inner = data[10 : 10 + length]
+    if not inner:
+        return None
+    payload = inner[1:]
+    return bytes([inner[0], 0]) + struct.pack("<H", len(payload)) + payload
+
+
+def parse_neighbours(answers) -> dict[str, tuple[int, int]]:
+    """The mesh neighbours a bulb reports (command 31): address -> (hops, rssi)."""
+    result: dict[str, tuple[int, int]] = {}
+    for data in answers:
+        if len(data) < 4 or data[0] != 31:
+            continue
+        size = struct.unpack("<H", data[2:4])[0]
+        body = data[4 : 4 + size]
+        for offset in range(0, len(body) - 7, 8):
+            entry = body[offset : offset + 8]
+            address = ":".join(f"{b:02X}" for b in entry[0:6][::-1])
+            result[address] = (entry[6], struct.unpack("b", entry[7:8])[0])
+    return result

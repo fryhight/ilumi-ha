@@ -9,6 +9,7 @@ Bluetooth stack picks the best adapter or proxy for each connection by itself.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
 from datetime import datetime
 import logging
@@ -23,6 +24,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
+from .protocol import parse_neighbours, proxy_message, read_command, unwrap_proxy_answer
 from .const import (
     CHAR_UUID,
     CHUNK_DONE_SECONDS,
@@ -36,6 +38,11 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# How long what a bulb told about its mesh neighbours is trusted, and how
+# often the search for a relay is repeated for a bulb that nobody hears.
+RELAY_VALID_SECONDS = 600
+RELAY_SEARCH_GAP_SECONDS = 300
 
 # A packet is built at send time, because the sequence number is only
 # known once the packet is really next in line. A factory may return a
@@ -70,6 +77,92 @@ class IlumiManager:
         # One counter for all bulbs, like the SDK, which keeps a single
         # seq_num for the whole network.
         self._seq = 0
+        # Bulbs that are set up (address -> network key), and for bulbs that
+        # the Bluetooth proxies do not hear: the bulb that passes commands on
+        # through the mesh (address -> (relay address, time found)).
+        self._keys: dict[str, int] = {}
+        self._relays: dict[str, tuple[str, float]] = {}
+        self._last_search = -1e9
+        self._search_lock = asyncio.Lock()
+
+    def register_bulb(self, address: str, network_key: int) -> None:
+        """Remember a bulb, so it can be used as a relay and be reached by one."""
+        self._keys[address] = network_key
+
+    def _in_range(self, address: str) -> bool:
+        return (
+            bluetooth.async_ble_device_from_address(
+                self._hass, address, connectable=True
+            )
+            is not None
+        )
+
+    def relay_for(self, address: str) -> str | None:
+        """The bulb that passes commands on to this one, if one is known and in range."""
+        found = self._relays.get(address)
+        if found is None:
+            return None
+        relay, when = found
+        if time.monotonic() - when > RELAY_VALID_SECONDS or not self._in_range(relay):
+            return None
+        return relay
+
+    async def async_find_relay(self, address: str) -> str | None:
+        """Look for a bulb in range of a proxy that has this bulb as mesh neighbour.
+
+        Asks every such bulb for its neighbour table (command 31) and keeps
+        the tables for a while, so one round of questions serves all bulbs
+        that nobody hears. At most one round per few minutes, because each
+        question needs a Bluetooth connection.
+        """
+        relay = self.relay_for(address)
+        now = time.monotonic()
+        if relay is not None and now - self._relays[address][1] < RELAY_VALID_SECONDS / 2:
+            return relay
+        async with self._search_lock:
+            relay = self.relay_for(address)
+            now = time.monotonic()
+            if relay is not None and now - self._relays[address][1] < RELAY_VALID_SECONDS / 2:
+                return relay
+            if now - self._last_search < RELAY_SEARCH_GAP_SECONDS:
+                return relay
+            self._last_search = now
+            candidates = [
+                other
+                for other in self._keys
+                if other != address and self._in_range(other)
+            ]
+            tables: dict[str, dict[str, tuple[int, int]]] = {}
+            for other in candidates:
+                key = self._keys[other]
+                try:
+                    answers = await self._async_query_direct(
+                        other,
+                        [(lambda seq, k=key: read_command(k, seq, 31), True)],
+                        8.0,
+                    )
+                except HomeAssistantError:
+                    continue
+                tables[other] = parse_neighbours(answers)
+            # Every bulb that is heard by somebody gets the best relay
+            # (the strongest signal), not only the one asked for.
+            found: dict[str, tuple[str, int]] = {}
+            for other, neighbours in tables.items():
+                for target, (_hops, rssi) in neighbours.items():
+                    if target in self._keys and (
+                        target not in found or rssi > found[target][1]
+                    ):
+                        found[target] = (other, rssi)
+            stamp = time.monotonic()
+            for target, (other, _rssi) in found.items():
+                self._relays[target] = (other, stamp)
+            if address not in found:
+                self._relays.pop(address, None)
+                return None
+            _LOGGER.debug(
+                "Ilumi bulb %s is reachable through %s", address, found[address][0]
+            )
+            return found[address][0]
 
     def set_connections(self, count: int) -> None:
         """Set how many bulbs may be connected at once (used at setup)."""
@@ -112,8 +205,24 @@ class IlumiManager:
     async def async_send(self, address: str, packets: list[Packet]) -> None:
         """Send packets to one bulb, one after the other.
 
-        Raises HomeAssistantError if the bulb cannot be reached.
+        Directly through a Bluetooth proxy when the bulb is heard; otherwise,
+        or when that fails, through a bulb that is heard and has it as mesh
+        neighbour. Raises HomeAssistantError if the bulb cannot be reached.
         """
+        if not self._in_range(address):
+            relay = await self.async_find_relay(address)
+            if relay is not None:
+                await self._async_send_relayed(relay, address, packets)
+                return
+        try:
+            await self._async_send_direct(address, packets)
+        except HomeAssistantError:
+            relay = await self.async_find_relay(address)
+            if relay is None:
+                raise
+            await self._async_send_relayed(relay, address, packets)
+
+    async def _async_send_direct(self, address: str, packets: list[Packet]) -> None:
         slot = self._pick_slot(address)
         slot.pending += 1
         try:
@@ -133,8 +242,33 @@ class IlumiManager:
 
         Used for read commands. The answers are returned as raw bytes. With
         expect (a set of command numbers) it returns as soon as an answer for
-        each of them has arrived, otherwise after wait_seconds.
+        each of them has arrived, otherwise after wait_seconds. A bulb that
+        is only reached through the mesh answers the same way (short answers
+        only; long ones such as the alarm list are not passed on).
         """
+        if not self._in_range(address):
+            relay = await self.async_find_relay(address)
+            if relay is not None:
+                return await self._async_query_relayed(
+                    relay, address, packets, wait_seconds, expect
+                )
+        try:
+            return await self._async_query_direct(address, packets, wait_seconds, expect)
+        except HomeAssistantError:
+            relay = await self.async_find_relay(address)
+            if relay is None:
+                raise
+            return await self._async_query_relayed(
+                relay, address, packets, wait_seconds, expect
+            )
+
+    async def _async_query_direct(
+        self,
+        address: str,
+        packets: list[Packet],
+        wait_seconds: float = 3.0,
+        expect: set[int] | None = None,
+    ) -> list[bytes]:
         slot = self._pick_slot(address)
         slot.pending += 1
         try:
@@ -153,6 +287,61 @@ class IlumiManager:
                     slot.captured = None
         finally:
             slot.pending -= 1
+
+    def _wrap_for_mesh(self, target: str, packets: list[Packet]) -> list[Packet]:
+        """Make every packet a message that the relay passes on to the target.
+
+        The inner packets are built when they are due, like all packets. A
+        packet list (chunks of an upload) is passed on one packet at a time.
+        """
+
+        def _wrapped(factory: PacketFactory) -> PacketFactory:
+            def _build(seq: int) -> list[bytes]:
+                built = factory(seq)
+                inner = built if isinstance(built, list) else [built]
+                out: list[bytes] = []
+                for index, packet in enumerate(inner):
+                    key = int.from_bytes(packet[:4], "little")
+                    out.extend(
+                        proxy_message(key, (seq + 2 * 64 * (index + 1)) & 0xFE, target, packet)
+                    )
+                return out
+
+            return _build
+
+        return [(_wrapped(factory), response) for factory, response in packets]
+
+    async def _async_send_relayed(
+        self, relay: str, target: str, packets: list[Packet]
+    ) -> None:
+        try:
+            await self._async_send_direct(relay, self._wrap_for_mesh(target, packets))
+        except HomeAssistantError:
+            self._relays.pop(target, None)
+            raise
+
+    async def _async_query_relayed(
+        self,
+        relay: str,
+        target: str,
+        packets: list[Packet],
+        wait_seconds: float,
+        expect: set[int] | None,
+    ) -> list[bytes]:
+        wrapped = self._wrap_for_mesh(target, packets)
+        try:
+            raw = await self._async_query_direct(relay, wrapped, wait_seconds, None)
+        except HomeAssistantError:
+            self._relays.pop(target, None)
+            raise
+        answers: list[bytes] = []
+        for data in raw:
+            inner = unwrap_proxy_answer(data, target)
+            # The target's answers come twice (once as command 28 and once as
+            # chunks 66 and 67); the chunks are not needed.
+            if inner is not None and inner not in answers:
+                answers.append(inner)
+        return answers
 
     def _on_notification(self, slot: _Slot, data: bytearray) -> None:
         """Keep what a bulb sends while a query is waiting for answers."""

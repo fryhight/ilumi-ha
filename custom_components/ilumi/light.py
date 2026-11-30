@@ -376,18 +376,32 @@ class IlumiLight(LightEntity, RestoreEntity):
         present = bluetooth.async_address_present(
             self.hass, self._address, connectable=True
         )
-        if present and not self._attr_available:
-            self._async_bulb_seen(None, None)
-        elif not present and self._attr_available:
+        if present:
+            if not self._attr_available:
+                self._async_bulb_seen(None, None)
+            return
+        # Not heard by any proxy: maybe another bulb hears it (mesh).
+        if self._manager.relay_for(self._address) is not None:
+            if not self._attr_available:
+                _LOGGER.debug("Ilumi bulb %s is reached through the mesh", self._address)
+                self._attr_available = True
+                self.async_write_ha_state()
+            return
+        if self._attr_available:
             self._async_bulb_gone(None)
+        else:
+            self.hass.async_create_task(self._manager.async_find_relay(self._address))
 
     @callback
     def _async_bulb_gone(self, _info: Any) -> None:
         """No advertisements any more: the bulb lost power or is out of range."""
         if self._attr_available:
+            if self._manager.relay_for(self._address) is not None:
+                return  # still reached through the mesh
             _LOGGER.debug("Ilumi bulb %s is no longer seen", self._address)
             self._attr_available = False
             self.async_write_ha_state()
+            self.hass.async_create_task(self._manager.async_find_relay(self._address))
 
     @callback
     def _async_bulb_seen(self, _info: Any, _change: Any) -> None:
