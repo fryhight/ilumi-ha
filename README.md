@@ -72,7 +72,7 @@ For a bulb that should use its own circadian mode, take it out of Adaptive Light
 - `ilumi.set_circadian`: switch the bulb's own circadian mode on or off.
 - `ilumi.upload_day_profile`: store your own colour profile for the day in the bulb. Put times in quotes in YAML (`"07:00"`).
 - `ilumi.set_alarm`: daily alarm inside the bulb (time in your local time, weekdays, slot 0 to 7, action circadian / colour / off). Works without Home Assistant.
-- The light has the attribute `alarms` (what the bulb holds).
+- Sensor `Alarms` per bulb shows them in one line. The light has the attribute `alarms` (what the bulb holds).
 - `ilumi.clear_alarms`: delete one alarm (slot) or all.
 - `ilumi.read_status`: read model, firmware, colour, clock, hardware type and alarm memory and show them as a notification.
 - `ilumi.send_command`: for experiments. Sends one command and returns the answers. See `docs/BULB_FINDINGS.md`.

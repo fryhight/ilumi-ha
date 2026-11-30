@@ -6,6 +6,7 @@
 - **Fade (transition):** the light supports `transition` now. A `light.turn_on` or `light.turn_off` with a transition time makes the bulb fade by itself (the bulb's command 37, tried on a real bulb). Colour, brightness and off all fade.
 
 - **Alarms inside the bulb:** `ilumi.set_alarm` sets a daily alarm (time, weekdays, slot 0 to 7) that the bulb runs by itself, without Home Assistant: start circadian, set a colour or switch off. `ilumi.clear_alarms` deletes one or all. You give the time in your local time; the integration turns it into UTC for the bulb (the bulb has no time zone). After the clock change in spring and autumn the alarm must be set again, or it is an hour off.
+- **Sensor "Alarms"** (per bulb): shows the alarms in one line on the dashboard, e.g. `15:36 daily; 06:30 mon,tue`, or `none`.
 - **The light shows its alarms:** the attribute `alarms` of the light lists the alarms the bulb holds (slot, local time, weekdays, action number). They are read when Home Assistant starts, when the bulb comes back after a power cut, after `set_alarm` / `clear_alarms` and with the button "Read status".
 - **Clock is set more exactly:** the time is taken when the packet is sent, not before the connection is made. Before, the bulb was set 3 to 5 seconds behind.
 

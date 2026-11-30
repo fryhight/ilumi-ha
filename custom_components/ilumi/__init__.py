@@ -13,7 +13,12 @@ from homeassistant.exceptions import ConfigEntryError
 from .const import CONF_ADDRESS, CONF_CONNECTIONS, DEFAULT_CONNECTIONS, DOMAIN
 from .manager import async_get_manager
 
-PLATFORMS: list[Platform] = [Platform.LIGHT, Platform.SWITCH, Platform.BUTTON]
+PLATFORMS: list[Platform] = [
+    Platform.LIGHT,
+    Platform.SWITCH,
+    Platform.BUTTON,
+    Platform.SENSOR,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
