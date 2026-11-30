@@ -16,7 +16,7 @@
 
 - **Shape (A19 or BR30) from the bulb:** the bulb reports its hardware type (command 70): 2 is an A19, 3 is a BR30. When a bulb is added, the integration reads it and uses it instead of the shape you picked (the pick is only the fallback for a bulb that does not answer or reports an unknown number). Bulbs that are already set up are checked once when they are first reachable, and the setup is corrected if it differs (the entry reloads once).
 
-- **Nightly clock sync:** between 04:00 and 04:40 (a different minute per bulb) the integration sets the clock of every reachable bulb again. The bulbs' clocks drift a few seconds a day.
+- **Clock sync when a bulb is reachable:** the integration sets the clock of a bulb once after Home Assistant starts, whenever the bulb comes back after being off (a bulb that is switched off at night is not asked at night), and again after 24 hours while it stays reachable. Also through the mesh. The bulbs' clocks drift a few seconds a day.
 
 **Findings**
 - Hardware type (command 70): 2 on three A19 bulbs, 3 on a BR30 bulb. The earlier note "the same number for both" was wrong: the bulb that was thought to be a BR30 is an A19.

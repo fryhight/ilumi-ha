@@ -21,6 +21,7 @@ import datetime
 from .const import (
     ALARM_ACTION_BASE,
     ALARM_SLOTS,
+    CLOCK_SYNC_INTERVAL_SECONDS,
     CLOCK_TOLERANCE_SECONDS,
     DOMAIN,
     HARDWARE_MODELS,
@@ -115,6 +116,17 @@ class IlumiBulb:
         # What the bulb starts with after a power cut, as far as we know.
         self._start_kind: tuple | None = None
         self._start_generation = 0
+
+    # When the clock of the bulb was last set (time.monotonic); None = not yet
+    # since Home Assistant started or since the bulb came back.
+    last_clock_sync: float | None = None
+
+    def clock_sync_due(self) -> bool:
+        """True when the clock was never set in this run, or not for a day."""
+        return (
+            self.last_clock_sync is None
+            or time.monotonic() - self.last_clock_sync > CLOCK_SYNC_INTERVAL_SECONDS
+        )
 
     # What the bulb reported as its alarms (local time); None = not read yet.
     alarms: list[dict] | None = None
@@ -280,6 +292,7 @@ class IlumiBulb:
             self.address,
             [(lambda seq: set_date_time(key, seq, round(time.time())), True)],
         )
+        self.last_clock_sync = time.monotonic()
 
     async def async_set_circadian(self, enabled: bool) -> None:
         """Switch the circadian mode of the bulb itself on or off."""

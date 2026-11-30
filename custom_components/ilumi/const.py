@@ -28,6 +28,8 @@ CHAR_UUID = "f000f0c1-0451-4000-b000-000000000000"
 IDLE_DISCONNECT_SECONDS = 6
 # A bulb clock that differs from the real time by more than this is set again.
 CLOCK_TOLERANCE_SECONDS = 120
+# How often the clock of a bulb that stays reachable is set again.
+CLOCK_SYNC_INTERVAL_SECONDS = 24 * 3600
 # Option: how many bulbs may be connected at the same time.
 CONF_CONNECTIONS = "connections"
 DEFAULT_CONNECTIONS = 1

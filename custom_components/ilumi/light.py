@@ -34,7 +34,7 @@ from homeassistant.helpers.device_registry import (
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
-from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
@@ -252,6 +252,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._entry = entry
         self._subentry = subentry
         self._model_checked = False
+        self._syncing_clock = False
         self._known_always = bulb.always
         self._address: str = subentry.data[CONF_ADDRESS]
         self._network_key: int = entry.data[CONF_NETWORK_KEY]
@@ -304,14 +305,6 @@ class IlumiLight(LightEntity, RestoreEntity):
                 self.hass,
                 self._async_check_presence,
                 timedelta(seconds=PRESENCE_CHECK_SECONDS),
-            )
-        )
-        # Every night the bulb's clock is set again (it drifts a few seconds a
-        # day). The minute differs per bulb so that they do not all connect at once.
-        sync_minute = sum(self._address.encode()) % 40
-        self.async_on_remove(
-            async_track_time_change(
-                self.hass, self._async_nightly_sync, hour=4, minute=sync_minute, second=0
             )
         )
         self._known_always = self._bulb.always
@@ -384,6 +377,13 @@ class IlumiLight(LightEntity, RestoreEntity):
     @callback
     def _async_check_presence(self, _now: datetime) -> None:
         """Safety net next to the two callbacks: ask whether the bulb is heard."""
+        if (
+            self._attr_available
+            and not self._syncing_clock
+            and self._bulb.clock_sync_due()
+        ):
+            self._syncing_clock = True
+            self.hass.async_create_task(self._async_sync_clock())
         if self._attr_available and not self._model_checked:
             self._model_checked = True
             self.hass.async_create_task(self._async_check_model())
@@ -406,14 +406,14 @@ class IlumiLight(LightEntity, RestoreEntity):
         else:
             self.hass.async_create_task(self._manager.async_find_relay(self._address))
 
-    async def _async_nightly_sync(self, _now: datetime) -> None:
-        """Set the clock of the bulb, if it is reachable."""
-        if not self._attr_available:
-            return
+    async def _async_sync_clock(self) -> None:
+        """Set the clock of the bulb (it drifts a few seconds a day)."""
         try:
             await self._bulb.async_sync_time()
         except HomeAssistantError as err:
-            _LOGGER.debug("Nightly clock sync of %s failed: %s", self._address, err)
+            _LOGGER.debug("Clock sync of %s failed: %s", self._address, err)
+        finally:
+            self._syncing_clock = False
 
     async def _async_check_model(self) -> None:
         """Take the shape (A19 or BR30) from the bulb itself, once.
@@ -465,6 +465,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         """
         if self._attr_available:
             return
+        self._bulb.last_clock_sync = None  # a bulb that was off gets its clock checked
         _LOGGER.debug(
             "Ilumi bulb %s is back (always circadian: %s)",
             self._address,
