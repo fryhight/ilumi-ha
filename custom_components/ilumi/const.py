@@ -83,7 +83,7 @@ CIRCADIAN_DISPLAY_REFRESH_MINUTES = 5
 # all user data (20), node and group ids (21, 23, 24, 26), commissioning (58)
 # and the config/bootloader command (65), which could lock the bulb out.
 LAB_ALLOWED_COMMANDS = frozenset(
-    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 35, 37, 38, 40, 42, 48, 50, 51, 56, 61, 70, 75, 84}
+    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 31, 35, 37, 40, 42, 50, 51, 56, 61, 70, 75, 84}
 )
 
 # The action in the bulb that runs at power-up ("default action"), and how

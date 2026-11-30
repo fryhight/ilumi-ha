@@ -54,6 +54,12 @@ power-up. Setting the default action to `0xFF` and deleting the action
 - **Brightness alone** (command 61), payload: one byte. Tried: 64 dims red to 64/255 with a short fade, the colour stays (read back with command 16).
 - **Node id** (command 22) and **group ids** (command 25) are readable. One bulb: node 4, group 1.
 
+## Tried, did nothing useful (firmware 399)
+
+- Ping (84, payload `deadbeef`): no echo.
+- Random colour (48): nothing happened.
+- Random colour sequence (38): the bulb went dark until a colour was set again.
+
 ## Other findings
 
 - Hardware type (command 70): 2 for A19 and for BR30. The shape cannot be told apart.
@@ -68,6 +74,6 @@ power-up. Setting the default action to `0xFF` and deleting the action
 ## Not tried
 
 Changing groups and node ids, mesh routing (command 28 and 68, one bulb forwards to
-others), random colour sequences (38, 48), ping (84), deleting patterns and actions, firmware update (DFU).
+others), reading the mesh neighbours (31), sending to another bulb through one (28), deleting patterns and actions, firmware update (DFU).
 Erasing all user data (20) and the config command (65) are deliberately not
 reachable from `ilumi.send_command`.
