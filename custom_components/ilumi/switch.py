@@ -1,4 +1,4 @@
-"""Switch for the circadian mode of an Ilumi bulb."""
+"""Switch for the "always circadian" wish of an Ilumi bulb, and the shared device info."""
 from __future__ import annotations
 
 from typing import Any
@@ -35,7 +35,7 @@ async def async_setup_entry(
             entry.data[CONF_NETWORK_KEY],
         )
         async_add_entities(
-            [IlumiCircadianSwitch(subentry, bulb), IlumiAlwaysCircadianSwitch(subentry, bulb)], config_subentry_id=subentry_id
+            [IlumiAlwaysCircadianSwitch(subentry, bulb)], config_subentry_id=subentry_id
         )
 
 
@@ -49,44 +49,6 @@ def bulb_device_info(subentry: ConfigSubentry) -> DeviceInfo:
         model=subentry.data.get(CONF_MODEL, MODEL_A19),
         name=subentry.title,
     )
-
-
-class IlumiCircadianSwitch(SwitchEntity, RestoreEntity):
-    """On: the bulb runs its own circadian mode right now.
-
-    Setting a colour switches it off. The state is the last one that was set
-    or read from the bulb, the bulb is not polled.
-    """
-
-    _attr_has_entity_name = True
-    _attr_name = "Circadian mode"
-    _attr_icon = "mdi:theme-light-dark"
-    _attr_should_poll = False
-
-    def __init__(self, subentry: ConfigSubentry, bulb: IlumiBulb) -> None:
-        self._bulb = bulb
-        self._attr_unique_id = f"{format_mac(subentry.data[CONF_ADDRESS])}_circadian"
-        self._attr_device_info = bulb_device_info(subentry)
-
-    @property
-    def is_on(self) -> bool:
-        return self._bulb.circadian
-
-    async def async_added_to_hass(self) -> None:
-        """Restore the last state and follow the shared bulb object."""
-        await super().async_added_to_hass()
-        last = await self.async_get_last_state()
-        if last is not None:
-            self._bulb.async_set_known_circadian(last.state == STATE_ON)
-        self.async_on_remove(self._bulb.async_add_listener(self.async_write_ha_state))
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Check the clock of the bulb, set it if needed, start the mode."""
-        await self._bulb.async_turn_on_circadian()
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Switch the bulb's circadian mode off."""
-        await self._bulb.async_set_circadian(False)
 
 
 class IlumiAlwaysCircadianSwitch(SwitchEntity, RestoreEntity):

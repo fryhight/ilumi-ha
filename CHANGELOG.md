@@ -3,6 +3,7 @@
 ## 0.7.0
 
 **New**
+- **Start circadian is a button now.** The bulb cannot tell whether its circadian mode is running, so the old "Circadian mode" switch could only guess. A button says what it does. You may have to remove the old switch entity from the entity list once.
 - **The bulb remembers its power-up behaviour itself:** the integration stores a start action in the bulb (found out on a real bulb). With "Always circadian" the bulb starts its circadian mode by itself, otherwise it starts with the last colour you set, with no white flash and without Home Assistant. It is written a few seconds after the last change and only when it changed.
 - **Experiments:** the service `ilumi.send_command` sends one command to a bulb and returns what it answers.
 - **Always circadian:** a second switch per bulb (on by default). While it is on, the bulb goes back into its own circadian mode after a power cut and when the light is turned off and on again. A colour you set stays until then, and the "Circadian mode" switch shows the real state. While the mode runs, the light shows the colour of the time of day (an estimate from the standard profile, the bulb does not report it). Switch it off to get the last colour back after a power cut instead.

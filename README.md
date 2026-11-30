@@ -60,7 +60,8 @@ Several bulbs with the same effect do not run in step, each starts when its list
 ## Entities per bulb
 
 - Light.
-- Switch **Circadian mode**: the bulb's own day rhythm, brought back after a power cut.
+- Switch **Always circadian**: the bulb starts its own day rhythm after a power cut and when the light is turned on again. Off: it starts with the last colour you set. Both are stored in the bulb itself, so it starts without Home Assistant and without a white flash.
+- Button **Start circadian**: starts the day rhythm now (the clock is checked first). A colour you set ends it.
 - Buttons **Set clock** and **Read status**.
 
 ## Services
