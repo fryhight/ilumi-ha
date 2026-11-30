@@ -318,6 +318,13 @@ class IlumiLight(LightEntity, RestoreEntity):
                 None if effect in (None, EFFECT_OFF) else str(effect)
             )
         self._want_on = True
+        if kwargs.keys() & {ATTR_BRIGHTNESS, ATTR_RGBW_COLOR, ATTR_EFFECT}:
+            # A colour, brightness or effect ends the bulb's circadian mode.
+            self._bulb.async_set_known_circadian(False)
+        elif self._bulb.circadian:
+            # Plain "on" with circadian wanted: let the bulb do its rhythm.
+            await self._bulb.async_turn_on_circadian()
+            return
         await self._async_sync()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
