@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+- **Thread error in the log:** the timer that refreshes the circadian colour was started through a plain lambda, so Home Assistant ran it in a worker thread and `async_write_ha_state` raised "calls async_write_ha_state from a thread other than the event loop" (which may crash Home Assistant or corrupt data). The timer callback is now marked as an event-loop callback.
+
 ## 0.8.0
 
 **New**

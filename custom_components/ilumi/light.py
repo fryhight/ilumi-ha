@@ -312,7 +312,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         self.async_on_remove(
             async_track_time_interval(
                 self.hass,
-                lambda _now: self._async_show_circadian(),
+                callback(lambda _now: self._async_show_circadian()),
                 timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
             )
         )
