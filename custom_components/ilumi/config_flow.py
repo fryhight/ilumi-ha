@@ -314,7 +314,7 @@ class BulbSubentryFlow(ConfigSubentryFlow):
             SelectOptionDict(
                 value=info.address,
                 label=f"{self._label_start(info)} "
-                f"({info.address}, {info.rssi} dBm)",
+                f"({info.address}, heard by {self._heard_by(info)})",
             )
             for info in shown
         ]
@@ -345,6 +345,27 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         manager = await async_get_manager(self.hass)
         await manager.async_send(
             address, [(lambda seq: set_color(0, seq, *color), True)]
+        )
+
+    def _heard_by(self, info: BluetoothServiceInfoBleak) -> str:
+        """Which Bluetooth adapters and proxies hear this bulb, strongest first."""
+        try:
+            from homeassistant.components.bluetooth import (
+                async_scanner_devices_by_address,
+            )
+
+            devices = async_scanner_devices_by_address(
+                self.hass, info.address, connectable=True
+            )
+        except Exception:  # noqa: BLE001 - only a label, never block the list
+            return info.source
+        heard = sorted(
+            devices, key=lambda d: d.advertisement.rssi, reverse=True
+        )
+        if not heard:
+            return info.source
+        return ", ".join(
+            f"{d.scanner.name} {d.advertisement.rssi} dBm" for d in heard
         )
 
     def _label_start(self, info: BluetoothServiceInfoBleak) -> str:
