@@ -57,3 +57,16 @@ data:
 ```
 
 `ilumi.send_command` returns what the bulb answers. Dangerous commands are not allowed.
+
+
+## Day rhythm
+
+1. Turn **Day rhythm** on for one bulb. Within a few seconds the bulb takes the colour of the running stage.
+2. Read the alarms (button "Read status", attribute `alarms`): slots 0 to 3, every day, at dawn, sunrise+30 min, sunset, sunset+3 h (local time).
+3. Turn the bulb off and on at the wall switch. Expect: the colour of the running stage, not white, not an old colour; the alarms are still there; the clock is within a few seconds.
+4. Wait for the next stage time (or set the stage alarm two minutes ahead with `ilumi.send_command`) and check that the bulb changes colour by itself with Home Assistant stopped.
+5. Turn "Always circadian" on: the day rhythm switches off and the stage alarms disappear.
+6. After the clock change: the nightly check (03:10) rewrites alarms that are an hour off.
+7. Under Configure change the brightness of one stage; after the next nightly check (or turning the switch off and on) the stage shows the new value.
+8. The sensor "Day stage" shows morning, day, evening or night, and `off` when the switch is off.
+9. Fade: set a stage alarm two minutes ahead; the bulb changes over the fade time instead of jumping. Turning the bulb off and on at the wall switch in the middle of a fade: Home Assistant puts the bulb on the stage colour within seconds.

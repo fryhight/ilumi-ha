@@ -35,12 +35,25 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
 )
 
+from .rhythm import (
+    CONF_FADE_MINUTES,
+    DEFAULT_FADE_MINUTES,
+    STAGE_NAMES,
+    option_key,
+    parse_colour,
+    stage_defaults_for_form,
+    stages_from_options,
+)
 from .const import (
     CONF_ADDRESS,
     CONF_CONNECTIONS,
@@ -161,30 +174,60 @@ class IlumiConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class IlumiOptionsFlow(OptionsFlow):
-    """Settings: how many bulbs may be connected at the same time."""
+    """Settings: parallel connections and the day rhythm (stages, colours, fade)."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                data={CONF_CONNECTIONS: int(user_input[CONF_CONNECTIONS])}
-            )
-        current = self.config_entry.options.get(CONF_CONNECTIONS, DEFAULT_CONNECTIONS)
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_CONNECTIONS, default=str(current)): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(value=str(n), label=str(n))
-                            for n in range(1, MAX_CONNECTIONS + 1)
-                        ],
-                        mode=SelectSelectorMode.DROPDOWN,
+            for name in STAGE_NAMES:
+                if parse_colour(user_input[option_key(name, "colour")]) is None:
+                    errors[option_key(name, "colour")] = "invalid_colour"
+            if not errors:
+                data: dict[str, Any] = {
+                    CONF_CONNECTIONS: int(user_input[CONF_CONNECTIONS]),
+                    CONF_FADE_MINUTES: int(user_input[CONF_FADE_MINUTES]),
+                }
+                for name in STAGE_NAMES:
+                    data[option_key(name, "offset")] = int(user_input[option_key(name, "offset")])
+                    data[option_key(name, "brightness")] = int(
+                        user_input[option_key(name, "brightness")]
                     )
+                    data[option_key(name, "colour")] = user_input[option_key(name, "colour")]
+                return self.async_create_entry(data=data)
+        options = self.config_entry.options
+        current = options.get(CONF_CONNECTIONS, DEFAULT_CONNECTIONS)
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_CONNECTIONS, default=str(current)): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=str(n), label=str(n))
+                        for n in range(1, MAX_CONNECTIONS + 1)
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
                 )
-            }
+            ),
+            vol.Required(
+                CONF_FADE_MINUTES,
+                default=options.get(CONF_FADE_MINUTES, DEFAULT_FADE_MINUTES),
+            ): NumberSelector(
+                NumberSelectorConfig(min=0, max=60, step=1, mode=NumberSelectorMode.BOX)
+            ),
+        }
+        for stage in stages_from_options(options):
+            shown = stage_defaults_for_form(stage)
+            name = stage.name
+            fields[vol.Required(option_key(name, "offset"), default=shown["offset"])] = NumberSelector(
+                NumberSelectorConfig(min=-360, max=360, step=5, mode=NumberSelectorMode.BOX)
+            )
+            fields[vol.Required(option_key(name, "brightness"), default=shown["brightness"])] = NumberSelector(
+                NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
+            )
+            fields[vol.Required(option_key(name, "colour"), default=shown["colour"])] = TextSelector()
+        return self.async_show_form(
+            step_id="init", data_schema=vol.Schema(fields), errors=errors
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
 
 
 class BulbSubentryFlow(ConfigSubentryFlow):

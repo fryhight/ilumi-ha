@@ -94,3 +94,16 @@ power-up. Setting the default action to `0xFF` and deleting the action
 Changing groups and node ids, mesh routing with command 68 (tree mesh proxy), deleting patterns and actions, firmware update (DFU).
 Erasing all user data (20) and the config command (65) are deliberately not
 reachable from `ilumi.send_command`.
+
+
+## Day rhythm (2026-12-01)
+
+- The old Ilumi app's "circadian suggestion" is not a curve in the bulb. The app (`ConfigureScheduleActivity.writeCircadianSchedules`) writes four schedules into the bulb: Energize, Focus, Relax (brightness 0.8) and Sleep (0.6). Each one is a colour pattern, an action that starts it and a daily alarm (`setDailyAlarm`: alarm index, hour and minute as BCD in GMT, weekday mask, action index). The colours came from the Ilumi server, which is gone; the app only holds fallback values.
+- The standard circadian of the bulb (command 42) is a fixed profile (05:30, 11:00, 14:00, 17:00, 20:00, 22:00) that runs on the bulb's UTC clock and ignores brightness. Evening: yellow-green and fully bright.
+- Alarm action with a white part: `ADD_ACTION` with a set-colour command (r, g, b, w, level), then `SET_DAILY_ALARM`. Tested on a BR30: it fired at the set minute, read back as r=255 g=110 b=0 w=200 brightness=204, and the alarm slot was still there after a power cut at the wall switch.
+- The bulb keeps its clock over a power cut (battery), within a few seconds of the real time.
+- At power-up the bulb runs its default action (command 56), not the alarms. An alarm only fires at its minute. So the default action has to be the colour of the stage that runs now.
+- Reading the alarm memory (command 75) needs the slot number as payload. Without a payload it always answers "empty".
+- One bulb (living room table) shows a warm colour (r=255 g=0 b=0 w=205, brightness 205) at 19:40 with no alarms in slots 0 and 1; why is still unknown.
+- Fade in an alarm: an alarm action with SET_COLOR_SMOOTH (command 37, fade time in milliseconds, or in seconds above 65 s) fades to the colour when the alarm fires; tested with a 60 second fade, too soft to see jumping.
+- The stage colours were picked by looking at them on a BR30 (living room sofa): morning r100 g80 b55 w255 at 70 %, day r90 g90 b60 w255 at 100 %, evening r255 g110 b0 w200 at 80 %, night r255 g100 b0 w160 at 60 %.

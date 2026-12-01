@@ -108,12 +108,21 @@ def set_color_smooth(
 
     The time is sent in milliseconds up to 65 seconds, above that in seconds.
     """
+    return pack_header(network_key, seq, CMD_SET_COLOR_SMOOTH) + smooth_payload(
+        r, g, b, w, brightness, duration_ms
+    )
+
+
+def smooth_payload(
+    r: int, g: int, b: int, w: int, brightness: int, duration_ms: int
+) -> bytes:
+    """The payload of SET_COLOR_SMOOTH (without the 6 byte header)."""
     duration_ms = max(0, int(duration_ms))
     if duration_ms < 65535:
         value, unit = duration_ms, 0
     else:
         value, unit = min(65535, duration_ms // 1000), 1
-    return pack_header(network_key, seq, CMD_SET_COLOR_SMOOTH) + struct.pack(
+    return struct.pack(
         "<HB7B", value, unit, _clamp(r), _clamp(g), _clamp(b), _clamp(w), _clamp(brightness), 0, 0
     )
 

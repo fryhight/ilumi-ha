@@ -13,6 +13,7 @@ import time
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 import asyncio
@@ -29,6 +30,15 @@ from .const import (
     START_ACTION_INDEX,
 )
 from .manager import IlumiManager, Packet
+from .rhythm import (
+    CONF_FADE_MINUTES,
+    DEFAULT_FADE_MINUTES,
+    Stage,
+    alarms_match,
+    current_stage,
+    stage_times,
+    stages_from_options,
+)
 from .protocol import (
     CMD_ENABLE_CIRCADIAN,
     CMD_GET_ALARM_DATA,
@@ -37,7 +47,10 @@ from .protocol import (
     CMD_GET_DEVICE_INFO,
     CMD_GET_HARDWARE_TYPE,
     CMD_SET_COLOR,
+    CMD_SET_COLOR_SMOOTH,
     default_action,
+    set_color,
+    smooth_payload,
     delete_alarm,
     delete_all_alarms,
     parse_alarm_answers,
@@ -112,6 +125,8 @@ class IlumiBulb:
         # "Always circadian": after a power cut, and when the light is turned
         # on again, the bulb goes back into its circadian mode.
         self.always = True
+        # "Day rhythm": four stages written into the bulb as alarms (see rhythm.py).
+        self.rhythm = False
         self._listeners: list[Callable[[], None]] = []
         # What the bulb starts with after a power cut, as far as we know.
         self._start_kind: tuple | None = None
@@ -158,6 +173,8 @@ class IlumiBulb:
     @callback
     def async_set_always(self, value: bool) -> None:
         """Remember the "always circadian" wish (nothing is sent to the bulb)."""
+        if self.rhythm:
+            value = False  # the day rhythm and "always circadian" exclude each other
         if self.always != value:
             self.always = value
             self._notify()
@@ -280,6 +297,137 @@ class IlumiBulb:
             packets: list[Packet] = [(lambda seq: delete_all_alarms(key, seq), True)]
         else:
             packets = [(lambda seq: delete_alarm(key, seq, slot), True)]
+        await self.manager.async_send(self.address, packets)
+        await self.async_read_alarms()
+
+    # ---- day rhythm -------------------------------------------------------
+
+    def rhythm_options(self) -> dict:
+        """The day rhythm settings of the integration (the options of its entry)."""
+        return self.hass.data.get(DOMAIN, {}).get("rhythm_options", {})
+
+    def rhythm_stages(self) -> tuple[Stage, ...]:
+        """The four stages, with the changes from the options applied."""
+        return stages_from_options(self.rhythm_options())
+
+    def rhythm_times(self, day: datetime.date | None = None) -> list[datetime.datetime]:
+        """Local start times of the four stages on a day (today by default)."""
+        now = dt_util.now()
+        day = day or now.date()
+        sun = {
+            event: get_astral_event_date(self.hass, event, day)
+            for event in ("dawn", "sunrise", "sunset")
+        }
+        return stage_times(day, now.tzinfo, sun, self.rhythm_stages())
+
+    def rhythm_stage_now(self) -> tuple[int, tuple[int, int, int, int], int]:
+        """The stage that runs now: (index, rgbw, brightness 0-255)."""
+        index = current_stage(self.rhythm_times(), dt_util.now())
+        stage = self.rhythm_stages()[index]
+        return index, stage.rgbw, stage.brightness
+
+    async def async_apply_rhythm(self, only_start: bool = False, force: bool = False) -> None:
+        """Bring the bulb's four stage alarms and its power-up colour up to date.
+
+        The alarms are read from the bulb first and only written when one of
+        them is missing or more than 10 minutes away from where the sun puts
+        it (saves flash writes). The power-up colour is always set to the
+        stage that runs now, so a bulb that loses power starts in it.
+        With only_start the alarms are left alone (used at a stage change).
+        The alarms are also written when the colours, brightness or fade of the
+        stages were changed in the options since they were last written (the
+        times alone would not show that), or with force.
+        """
+        wanted = self.rhythm_times()
+        if not only_start:
+            signature = repr((self.rhythm_stages(), self.rhythm_options().get(CONF_FADE_MINUTES)))
+            known = self.hass.data.setdefault(DOMAIN, {}).setdefault("rhythm_signatures", {})
+            changed = self.address in known and known[self.address] != signature
+            alarms = await self.async_read_alarms()
+            if force or changed or not alarms_match(wanted, alarms):
+                await self.async_write_stage_alarms(wanted)
+            known[self.address] = signature
+        _index, rgbw, brightness = self.rhythm_stage_now()
+        await self.async_store_start(("colour", rgbw, brightness))
+
+    async def async_show_stage(self) -> None:
+        """Put the colour of the running stage on the bulb now."""
+        key = self.network_key
+        _index, rgbw, brightness = self.rhythm_stage_now()
+        r, g, b, w, level = normalize_for_bulb(rgbw, brightness)
+        await self.manager.async_send(
+            self.address,
+            [(lambda seq: set_color(key, seq, r, g, b, w, level), True)],
+        )
+
+    async def async_write_stage_alarms(self, times: list[datetime.datetime]) -> None:
+        """Write the four stages as daily alarms (slots 0 to 3, every day).
+
+        Each alarm runs an action that fades to the stage colour over the
+        fade time of the options (a plain colour change when that is 0).
+        """
+        key = self.network_key
+        fade_ms = int(self.rhythm_options().get(CONF_FADE_MINUTES, DEFAULT_FADE_MINUTES)) * 60000
+        # The old alarms of these slots go first, so a slot is never "taken".
+        packets: list[Packet] = [
+            (lambda seq, s=slot: delete_alarm(key, seq, s), True) for slot in range(4)
+        ]
+        for slot, (stage, start) in enumerate(zip(self.rhythm_stages(), times)):
+            utc = dt_util.as_utc(start)
+            r, g, b, w, level = normalize_for_bulb(stage.rgbw, stage.brightness)
+            if fade_ms > 0:
+                command = CMD_SET_COLOR_SMOOTH
+                payload = smooth_payload(r, g, b, w, level, fade_ms)
+            else:
+                command = CMD_SET_COLOR
+                payload = bytes([r, g, b, w, level, 0, 0])
+            action_idx = ALARM_ACTION_BASE + slot
+            packets.append(
+                (
+                    lambda seq, a=action_idx, c=command, p=payload: start_action_packets(
+                        key, seq, a, c, p
+                    ),
+                    True,
+                )
+            )
+            packets.append(
+                (
+                    lambda seq, s=slot, a=action_idx, u=utc: set_daily_alarm(
+                        key, seq, s, a, u.hour, u.minute, 0x7F
+                    ),
+                    True,
+                )
+            )
+        await self.manager.async_send(self.address, packets)
+        await self.async_read_alarms()
+
+    @callback
+    def async_set_rhythm(self, value: bool) -> None:
+        """Remember the "day rhythm" wish (nothing is sent to the bulb).
+
+        The day rhythm and "always circadian" exclude each other.
+        """
+        if self.rhythm != value:
+            self.rhythm = value
+            if value:
+                self.always = False
+            self._notify()
+
+    async def async_end_rhythm(self) -> None:
+        """Switch the day rhythm off and take its alarms out of the bulb."""
+        self.async_set_rhythm(False)
+        try:
+            await self.async_stop_rhythm()
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not remove the stage alarms of %s: %s", self.address, err)
+
+    async def async_stop_rhythm(self) -> None:
+        """Remove the stage alarms from the bulb."""
+        key = self.network_key
+        packets: list[Packet] = [
+            (lambda seq, s=slot: delete_alarm(key, seq, s), True)
+            for slot in range(4)
+        ]
         await self.manager.async_send(self.address, packets)
         await self.async_read_alarms()
 

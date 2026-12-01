@@ -364,6 +364,8 @@ class IlumiLight(LightEntity, RestoreEntity):
         The bulb does not report its real colour in that mode, so this is an
         estimate from the standard profile.
         """
+        if self._bulb.rhythm:
+            return  # the day rhythm shows the colour of its stage, not the estimate
         if not (self._bulb.circadian and self._attr_is_on and self._attr_available):
             return
         local = dt_util.now()
@@ -476,6 +478,13 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._attr_effect = None
         self._want_effect = None
         self._want_on = True
+        if self._bulb.rhythm:
+            # The bulb keeps its stage alarms itself. It starts in the colour of
+            # the last stage that was written, which is set right again here.
+            self._async_take_stage_colour()
+            self.async_write_ha_state()
+            self.hass.async_create_background_task(self._async_rhythm_after_power_up(), "ilumi_async_rhythm_after_power_up")
+            return
         if self._bulb.always:
             # The bulb's own circadian mode takes over, after a check of its clock.
             self.async_write_ha_state()
@@ -498,6 +507,26 @@ class IlumiLight(LightEntity, RestoreEntity):
             await self._bulb.async_read_alarms()
         except HomeAssistantError as err:
             _LOGGER.debug("Could not read the alarms of %s: %s", self._address, err)
+
+    @callback
+    def _async_take_stage_colour(self) -> None:
+        """Show and want the colour of the stage that runs now (day rhythm)."""
+        _index, rgbw, brightness = self._bulb.rhythm_stage_now()
+        self._attr_rgbw_color = rgbw
+        self._attr_brightness = brightness
+        self._want_rgbw = rgbw
+        self._want_brightness = brightness
+
+    async def _async_rhythm_after_power_up(self) -> None:
+        """Check the clock of a bulb that just got power, then update its stages."""
+        try:
+            await self._bulb.async_sync_time()
+            await self._bulb.async_apply_rhythm()
+        except HomeAssistantError as err:
+            _LOGGER.debug(
+                "Could not update the day rhythm of %s: %s", self._address, err
+            )
+        await self._async_read_alarms_later(ALARM_READ_DELAY_SECONDS)
 
     async def _async_circadian_after_power_up(self) -> None:
         """Bring back the circadian mode of a bulb that just got power."""
@@ -538,6 +567,10 @@ class IlumiLight(LightEntity, RestoreEntity):
         if kwargs.keys() & {ATTR_BRIGHTNESS, ATTR_RGBW_COLOR, ATTR_EFFECT}:
             # A colour, brightness or effect ends the bulb's circadian mode.
             self._bulb.async_set_known_circadian(False)
+        elif self._bulb.rhythm:
+            # Plain "on" with the day rhythm: the colour of the running stage.
+            self._want_effect = None
+            self._async_take_stage_colour()
         elif self._bulb.always:
             # Plain "on" with "always circadian": the bulb does its rhythm.
             self._attr_is_on = True
@@ -641,7 +674,11 @@ class IlumiLight(LightEntity, RestoreEntity):
 
         With "always circadian" it starts its circadian mode, otherwise it
         starts with the colour that was set last, without a white flash.
+        With the day rhythm the integration sets the power-up colour itself
+        (the colour of the running stage), so nothing is written here.
         """
+        if self._bulb.rhythm:
+            return
         if self._bulb.always:
             kind: tuple = ("circadian",)
         elif want_on and effect is None:

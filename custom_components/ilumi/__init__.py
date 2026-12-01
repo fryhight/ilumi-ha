@@ -32,6 +32,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     manager = await async_get_manager(hass)
     manager.set_connections(entry.options.get(CONF_CONNECTIONS, DEFAULT_CONNECTIONS))
+    # The day rhythm settings (stage colours, times, fade); the bulbs read them from here.
+    hass.data.setdefault(DOMAIN, {})["rhythm_options"] = dict(entry.options)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

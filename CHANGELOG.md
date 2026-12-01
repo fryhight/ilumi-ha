@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
+
+**New**
+- **Day rhythm (switch per bulb):** the bulb runs four stages through the day by itself, timed by the sun: **Morning** (from dawn, warm neutral white, 70 %), **Day** (30 minutes after sunrise, clear white, 100 %), **Evening** (from sunset, warm white with a little yellow, 80 %) and **Night** (3 hours after sunset, soft warm white, 60 %). The bulb fades from one stage to the next over 15 minutes. The idea comes from the old Ilumi app's "circadian suggestion" (it wrote four daily alarms into the bulb, found in the app's code), but the times follow Home Assistant's sun instead of a wake-up time. The stages are stored in the bulb as alarms (slots 0 to 3, every day), so they keep running without Home Assistant, and the bulb's battery clock keeps the time over a power cut.
+- **Settings for the stages** (Settings, Devices & services, Ilumi, Configure): for each stage the minutes after its sun event, the brightness in percent and the colour as `red, green, blue, white`; and the fade time in minutes (0 = no fade). Wrong values fall back to the defaults.
+- **Sensor "Day stage"** (per bulb): shows the stage that runs now (morning, day, evening, night), or `off`.
+- Home Assistant reads the alarms first and only rewrites them when one is missing or the sun has moved it by more than 10 minutes (less flash wear). A full check runs every night at 03:10; that also corrects the hour after a clock change. Without sun data the fixed times 07:15, 08:15, 17:30 and 20:30 are used.
+- The power-up colour of the bulb is set to the stage that runs now, at every stage change and when the bulb comes back after a power cut, so a bulb that gets power starts in the right colour instead of an old one. While the day rhythm is on, the integration does not teach the bulb the last colour any more. A bulb cannot work out the stage from its clock at power-up, so with Home Assistant stopped it starts in the colour of the last stage that was written.
+- Turning the day rhythm on also switches off the bulb's own circadian curve, so the two do not fight.
+- The day rhythm and "Always circadian" exclude each other. Turning one on turns the other off (the stage alarms are removed from the bulb).
+- New file `rhythm.py` (calculations only) and `tests/test_rhythm.py`.
+
+**Found out on real bulbs (see docs/BULB_FINDINGS.md)**
+- An alarm can set a colour with a white part (the action is a normal set-colour command); it fired on time and survived a power cut at the wall switch.
+- The power-up colour is a separate stored action. An alarm does not change it, which is why a bulb came back in an old colour after the wall switch.
 
 **Changed**
 - Setup wizard: if no bulb is heard, it no longer lists every Bluetooth device. It offers to search again, to show all devices or to enter the address.

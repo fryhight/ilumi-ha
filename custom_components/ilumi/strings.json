@@ -73,11 +73,27 @@
     "step": {
       "init": {
         "title": "Ilumi settings",
-        "description": "How many bulbs may be connected at the same time. 1 is the gentlest for your Bluetooth adapter or proxy. 2 or 3 make scenes with many bulbs faster. Everything on the same adapter shares its connection slots (an ESPHome Bluetooth proxy has 3 by default), so with 3 other Bluetooth devices may find no free slot.",
+        "description": "Parallel connections: how many bulbs may be connected at the same time. 1 is the gentlest for your Bluetooth adapter or proxy; 2 or 3 make scenes with many bulbs faster (everything on one adapter shares its connection slots, an ESPHome Bluetooth proxy has 3 by default).\n\nDay rhythm: four stages (Morning, Day, Evening, Night) follow the sun. For each stage: the minutes after the sun event (Morning: dawn, Day: sunrise, Evening and Night: sunset; negative = before), the brightness in percent and the colour as red, green, blue, white (0 to 255 each, for example 255, 110, 0, 200). The bulbs are updated at the next nightly check, or when you turn the Day rhythm switch off and on.",
         "data": {
-          "connections": "Parallel connections"
+          "connections": "Parallel connections",
+          "fade_minutes": "Fade between stages (minutes, 0 = no fade)",
+          "morning_offset": "Morning: minutes after its sun event",
+          "morning_brightness": "Morning: brightness (%)",
+          "morning_colour": "Morning: colour (red, green, blue, white)",
+          "day_offset": "Day: minutes after its sun event",
+          "day_brightness": "Day: brightness (%)",
+          "day_colour": "Day: colour (red, green, blue, white)",
+          "evening_offset": "Evening: minutes after its sun event",
+          "evening_brightness": "Evening: brightness (%)",
+          "evening_colour": "Evening: colour (red, green, blue, white)",
+          "night_offset": "Night: minutes after its sun event",
+          "night_brightness": "Night: brightness (%)",
+          "night_colour": "Night: colour (red, green, blue, white)"
         }
       }
+    },
+    "error": {
+      "invalid_colour": "Four numbers from 0 to 255, separated by commas, for example 255, 110, 0, 200."
     }
   },
   "services": {

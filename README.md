@@ -65,6 +65,7 @@ The bulbs form a Bluetooth mesh. A bulb that no Bluetooth proxy hears is reached
 
 - Light.
 - Switch **Always circadian**: the bulb starts its own day rhythm after a power cut and when the light is turned on again. Off: it starts with the last colour you set. Both are stored in the bulb itself, so it starts without Home Assistant and without a white flash.
+- Switch **Day rhythm**: four stages through the day, timed by the sun (Morning from dawn, Day 30 minutes after sunrise, Evening from sunset, Night 3 hours after sunset), stored in the bulb as alarms with a 15 minute fade. They keep running without Home Assistant and after a power cut. Home Assistant moves them only when the sun has moved more than 10 minutes. Colours, brightness, times and the fade can be changed under Configure. It replaces "Always circadian" (they exclude each other). Turn it on per bulb; turning it off removes the stage alarms. The sensor **Day stage** shows the stage that runs now.
 - Button **Start circadian**: starts the day rhythm now (the clock is checked first). A colour you set ends it.
 - Buttons **Set clock** and **Read status**.
 
