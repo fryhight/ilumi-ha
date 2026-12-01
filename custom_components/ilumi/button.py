@@ -30,7 +30,6 @@ async def async_setup_entry(
         )
         async_add_entities(
             [
-                IlumiStartCircadianButton(subentry, bulb),
                 IlumiSetClockButton(subentry, bulb),
                 IlumiReadStatusButton(subentry, bulb),
             ],
@@ -46,19 +45,6 @@ class _IlumiButton(ButtonEntity):
         self._bulb = bulb
         self._attr_unique_id = f"{format_mac(subentry.data[CONF_ADDRESS])}_{key}"
         self._attr_device_info = bulb_device_info(subentry)
-
-
-class IlumiStartCircadianButton(_IlumiButton):
-    """Start the bulb's own circadian mode now (the clock is checked first)."""
-
-    _attr_name = "Start circadian"
-    _attr_icon = "mdi:theme-light-dark"
-
-    def __init__(self, subentry: ConfigSubentry, bulb: IlumiBulb) -> None:
-        super().__init__(subentry, bulb, "start_circadian")
-
-    async def async_press(self) -> None:
-        await self._bulb.async_turn_on_circadian()
 
 
 class IlumiSetClockButton(_IlumiButton):

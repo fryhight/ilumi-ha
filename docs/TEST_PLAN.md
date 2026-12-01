@@ -70,3 +70,13 @@ data:
 7. Under Configure change the brightness of one stage; after the next nightly check (or turning the switch off and on) the stage shows the new value.
 8. The sensor "Day stage" shows morning, day, evening or night, and `off` when the switch is off.
 9. Fade: set a stage alarm two minutes ahead; the bulb changes over the fade time instead of jumping. Turning the bulb off and on at the wall switch in the middle of a fade: Home Assistant puts the bulb on the stage colour within seconds.
+
+## 0.10.0 day rhythm checks
+
+| Step | Expected |
+|---|---|
+| Switch Day rhythm on | the stage colour shows first, the four alarms (slots 0 to 3) follow within about a minute |
+| Wall switch off and on | the bulb starts in the running stage colour |
+| Read status | alarms at dawn, sunrise + 30, sunset, sunset + 120 minutes (UTC in the bulb) |
+| Change Night warmth in Configure | the alarms are written again once |
+| Restart Home Assistant | nothing is written (no alarm change), the bulbs keep their stages |

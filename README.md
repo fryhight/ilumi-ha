@@ -64,9 +64,7 @@ The bulbs form a Bluetooth mesh. A bulb that no Bluetooth proxy hears is reached
 ## Entities per bulb
 
 - Light.
-- Switch **Always circadian**: the bulb starts its own day rhythm after a power cut and when the light is turned on again. Off: it starts with the last colour you set. Both are stored in the bulb itself, so it starts without Home Assistant and without a white flash.
-- Switch **Day rhythm**: four stages through the day, timed by the sun (Morning from dawn, Day 30 minutes after sunrise, Evening from sunset, Night 3 hours after sunset), stored in the bulb as alarms with a 15 minute fade. They keep running without Home Assistant and after a power cut. Home Assistant moves them only when the sun has moved more than 10 minutes. Colours, brightness, times and the fade can be changed under Configure. It replaces "Always circadian" (they exclude each other). Turn it on per bulb; turning it off removes the stage alarms. The sensor **Day stage** shows the stage that runs now.
-- Button **Start circadian**: starts the day rhythm now (the clock is checked first). A colour you set ends it.
+- Switch **Day rhythm**: four stages through the day, timed by the sun (Morning from dawn, Day 30 minutes after sunrise, Evening from sunset, Night 2 hours after sunset), stored in the bulb as alarms with a 15 minute fade. They keep running without Home Assistant and after a power cut, and nothing is read from the bulb: Home Assistant remembers what it wrote and only writes again when the sun has moved a time by more than 10 minutes or you changed a setting. Under Configure each stage has the minutes after its sun event, the brightness and a **warmth** from 0 (clear white) to 100 (deep warm); an own colour `red, green, blue, white` replaces the warmth, and the fade time is set there too. Turn it on per bulb; turning it off removes the stage alarms. The sensor **Day stage** shows the stage that runs now.
 - Buttons **Set clock** and **Read status**.
 
 For a bulb that should use its own circadian mode, take it out of Adaptive Lighting. Adaptive Lighting keeps sending colours and every colour ends the mode.
@@ -77,7 +75,7 @@ For a bulb that should use its own circadian mode, take it out of Adaptive Light
 - `ilumi.set_circadian`: switch the bulb's own circadian mode on or off.
 - `ilumi.upload_day_profile`: store your own colour profile for the day in the bulb. Put times in quotes in YAML (`"07:00"`).
 - `ilumi.set_alarm`: daily alarm inside the bulb (time in your local time, weekdays, slot 0 to 7, action circadian / colour / off). Works without Home Assistant.
-- Sensor `Alarms` per bulb shows them in one line. The light has the attribute `alarms` (what the bulb holds).
+- The light has the attribute `alarms` after **Read status** (what the bulb holds).
 - `ilumi.clear_alarms`: delete one alarm (slot) or all.
 - `ilumi.read_status`: read model, firmware, colour, clock, hardware type and alarm memory and show them as a notification.
 - `ilumi.send_command`: for experiments. Sends one command and returns the answers. See `docs/BULB_FINDINGS.md`.

@@ -316,7 +316,6 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
             )
         )
-        self.hass.async_create_background_task(self._async_read_alarms_later(30), "ilumi_async_read_alarms_later")
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -526,7 +525,6 @@ class IlumiLight(LightEntity, RestoreEntity):
             _LOGGER.debug(
                 "Could not update the day rhythm of %s: %s", self._address, err
             )
-        await self._async_read_alarms_later(ALARM_READ_DELAY_SECONDS)
 
     async def _async_circadian_after_power_up(self) -> None:
         """Bring back the circadian mode of a bulb that just got power."""

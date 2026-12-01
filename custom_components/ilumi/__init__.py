@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_ADDRESS, CONF_CONNECTIONS, DEFAULT_CONNECTIONS, DOMAIN
 from .manager import async_get_manager
@@ -35,8 +36,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # The day rhythm settings (stage colours, times, fade); the bulbs read them from here.
     hass.data.setdefault(DOMAIN, {})["rhythm_options"] = dict(entry.options)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    _async_remove_old_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+def _async_remove_old_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove the entities that version 0.10 dropped (Always circadian, Start
+    circadian, Alarms), so they do not stay behind as "unavailable"."""
+    registry = er.async_get(hass)
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.unique_id.endswith(("_circadian_always", "_start_circadian", "_alarms")):
+            registry.async_remove(item.entity_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

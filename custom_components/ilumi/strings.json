@@ -79,16 +79,20 @@
           "fade_minutes": "Fade between stages (minutes, 0 = no fade)",
           "morning_offset": "Morning: minutes after its sun event",
           "morning_brightness": "Morning: brightness (%)",
-          "morning_colour": "Morning: colour (red, green, blue, white)",
+          "morning_warmth": "Morning: warmth (0 = clear white, 100 = deep warm)",
+          "morning_colour": "Morning: own colour (optional, replaces the warmth: red, green, blue, white)",
           "day_offset": "Day: minutes after its sun event",
           "day_brightness": "Day: brightness (%)",
-          "day_colour": "Day: colour (red, green, blue, white)",
+          "day_warmth": "Day: warmth (0 = clear white, 100 = deep warm)",
+          "day_colour": "Day: own colour (optional, replaces the warmth: red, green, blue, white)",
           "evening_offset": "Evening: minutes after its sun event",
           "evening_brightness": "Evening: brightness (%)",
-          "evening_colour": "Evening: colour (red, green, blue, white)",
+          "evening_warmth": "Evening: warmth (0 = clear white, 100 = deep warm)",
+          "evening_colour": "Evening: own colour (optional, replaces the warmth: red, green, blue, white)",
           "night_offset": "Night: minutes after its sun event",
           "night_brightness": "Night: brightness (%)",
-          "night_colour": "Night: colour (red, green, blue, white)"
+          "night_warmth": "Night: warmth (0 = clear white, 100 = deep warm)",
+          "night_colour": "Night: own colour (optional, replaces the warmth: red, green, blue, white)"
         }
       }
     },

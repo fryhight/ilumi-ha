@@ -13,6 +13,7 @@ import time
 from homeassistant.components import persistent_notification
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
@@ -34,7 +35,7 @@ from .rhythm import (
     CONF_FADE_MINUTES,
     DEFAULT_FADE_MINUTES,
     Stage,
-    alarms_match,
+    times_match,
     current_stage,
     stage_times,
     stages_from_options,
@@ -326,12 +327,25 @@ class IlumiBulb:
         stage = self.rhythm_stages()[index]
         return index, stage.rgbw, stage.brightness
 
+    async def _async_written(self) -> dict:
+        """What was last written to each bulb (loaded once, kept in a file)."""
+        domain_data = self.hass.data.setdefault(DOMAIN, {})
+        if "rhythm_written" not in domain_data:
+            store = Store(self.hass, 1, "ilumi_rhythm_written")
+            domain_data["rhythm_store"] = store
+            domain_data["rhythm_written"] = await store.async_load() or {}
+        return domain_data["rhythm_written"]
+
+    async def _async_save_written(self) -> None:
+        domain_data = self.hass.data[DOMAIN]
+        await domain_data["rhythm_store"].async_save(domain_data["rhythm_written"])
+
     async def async_apply_rhythm(self, only_start: bool = False, force: bool = False) -> None:
         """Bring the bulb's four stage alarms and its power-up colour up to date.
 
-        The alarms are read from the bulb first and only written when one of
-        them is missing or more than 10 minutes away from where the sun puts
-        it (saves flash writes). The power-up colour is always set to the
+        The alarms are only written when they were never written, when a time
+        is more than 10 minutes away from where the sun puts it, or when the
+        settings changed (saves flash writes; nothing is read from the bulb). The power-up colour is always set to the
         stage that runs now, so a bulb that loses power starts in it.
         With only_start the alarms are left alone (used at a stage change).
         The alarms are also written when the colours, brightness or fade of the
@@ -341,18 +355,22 @@ class IlumiBulb:
         wanted = self.rhythm_times()
         if not only_start:
             signature = repr((self.rhythm_stages(), self.rhythm_options().get(CONF_FADE_MINUTES)))
-            known = self.hass.data.setdefault(DOMAIN, {}).setdefault("rhythm_signatures", {})
-            changed = self.address in known and known[self.address] != signature
-            alarms = await self.async_read_alarms()
-            if alarms is None:
-                alarms = await self.async_read_alarms()
-            if force or changed or (alarms is not None and not alarms_match(wanted, alarms)):
+            written = await self._async_written()
+            record = written.get(self.address)
+            # Nothing is read from the bulb: what was written last is remembered
+            # here (and kept over a restart), and compared with the sun times.
+            if (
+                force
+                or record is None
+                or record.get("signature") != signature
+                or not times_match(wanted, record.get("times"))
+            ):
                 await self.async_write_stage_alarms(wanted)
-            elif alarms is None:
-                # Could not read them twice: leave the alarms alone (no flash
-                # write on a guess), the next nightly run tries again.
-                _LOGGER.debug("Alarms of %s not readable, not rewriting", self.address)
-            known[self.address] = signature
+                written[self.address] = {
+                    "signature": signature,
+                    "times": [t.isoformat() for t in wanted],
+                }
+                await self._async_save_written()
         _index, rgbw, brightness = self.rhythm_stage_now()
         await self.async_store_start(("colour", rgbw, brightness))
 
@@ -405,7 +423,6 @@ class IlumiBulb:
                 )
             )
         await self.manager.async_send(self.address, packets)
-        await self.async_read_alarms()
 
     @callback
     def async_set_rhythm(self, value: bool) -> None:
@@ -435,7 +452,9 @@ class IlumiBulb:
             for slot in range(4)
         ]
         await self.manager.async_send(self.address, packets)
-        await self.async_read_alarms()
+        written = await self._async_written()
+        if written.pop(self.address, None) is not None:
+            await self._async_save_written()
 
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""

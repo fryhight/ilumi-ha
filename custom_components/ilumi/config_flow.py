@@ -182,7 +182,8 @@ class IlumiOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             for name in STAGE_NAMES:
-                if parse_colour(user_input[option_key(name, "colour")]) is None:
+                text = (user_input.get(option_key(name, "colour")) or "").strip()
+                if text and parse_colour(text) is None:
                     errors[option_key(name, "colour")] = "invalid_colour"
             if not errors:
                 data: dict[str, Any] = {
@@ -194,7 +195,10 @@ class IlumiOptionsFlow(OptionsFlow):
                     data[option_key(name, "brightness")] = int(
                         user_input[option_key(name, "brightness")]
                     )
-                    data[option_key(name, "colour")] = user_input[option_key(name, "colour")]
+                    data[option_key(name, "warmth")] = int(user_input[option_key(name, "warmth")])
+                    data[option_key(name, "colour")] = (
+                        user_input.get(option_key(name, "colour")) or ""
+                    ).strip()
                 return self.async_create_entry(data=data)
         options = self.config_entry.options
         current = options.get(CONF_CONNECTIONS, DEFAULT_CONNECTIONS)
@@ -224,7 +228,15 @@ class IlumiOptionsFlow(OptionsFlow):
             fields[vol.Required(option_key(name, "brightness"), default=shown["brightness"])] = NumberSelector(
                 NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
             )
-            fields[vol.Required(option_key(name, "colour"), default=shown["colour"])] = TextSelector()
+            fields[vol.Required(option_key(name, "warmth"), default=shown["warmth"])] = NumberSelector(
+                NumberSelectorConfig(min=0, max=100, step=1, mode=NumberSelectorMode.SLIDER)
+            )
+            fields[
+                vol.Optional(
+                    option_key(name, "colour"),
+                    description={"suggested_value": options.get(option_key(name, "colour"), "")},
+                )
+            ] = TextSelector()
         return self.async_show_form(
             step_id="init", data_schema=vol.Schema(fields), errors=errors
         )

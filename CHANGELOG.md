@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.9.1
+## 0.10.0
 
-**Fixed**
-- The "Alarms" sensor showed "unknown" with the day rhythm on: reading eight alarm slots took longer than the wait. The wait is longer now, and the read is tried twice.
-- When the alarms could not be read, the nightly check took that as "missing" and rewrote them. It now leaves the alarms alone (no needless flash writes) and tries again the next night.
-- Switching the day rhythm on shows the colour of the running stage first and writes the alarms afterwards (that takes about half a minute), so the bulb no longer stays white meanwhile.
+**Changed**
+- **Warmth instead of four colour numbers:** each stage of the day rhythm has a warmth from 0 (clear white) to 100 (deep warm) in the settings. The default stages sit exactly on the colours used so far (Day 0, Morning 10, Evening 60, Night 100). An own colour `red, green, blue, white` is still possible and replaces the warmth.
+- **Night starts 2 hours after sunset** (was 3).
+- **Nothing is read from the bulb any more** for the day rhythm: Home Assistant remembers what it wrote (kept over a restart) and writes the alarms again only when a time moved by more than 10 minutes, a setting changed, or the switch is turned on. Starting a bulb and the nightly check no longer need the bulb to answer. The alarms are no longer read at start-up either. "Read status" still reads them.
+- Turning the day rhythm on shows the colour of the running stage first and writes the alarms afterwards (about half a minute).
+
+**Removed**
+- The switch **Always circadian**, the button **Start circadian** and the sensor **Alarms** (the day rhythm replaces them). Their entities are removed automatically. The services `set_circadian`, `upload_day_profile`, `set_alarm` and `clear_alarms` stay.
 
 ## 0.9.0
 

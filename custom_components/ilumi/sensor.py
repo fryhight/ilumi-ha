@@ -33,7 +33,7 @@ async def async_setup_entry(
             entry.data[CONF_NETWORK_KEY],
         )
         async_add_entities(
-            [IlumiAlarmsSensor(subentry, bulb), IlumiRhythmStageSensor(subentry, bulb)],
+            [IlumiRhythmStageSensor(subentry, bulb)],
             config_subentry_id=subentry_id,
         )
 
@@ -42,40 +42,6 @@ def _days_text(days: list[str]) -> str:
     if len(days) == 7:
         return "daily"
     return ",".join(days)
-
-
-class IlumiAlarmsSensor(SensorEntity):
-    """State: the alarms in one line, e.g. "15:36 daily; 06:30 mon,tue".
-
-    "none" when the bulb holds no alarm, "unknown" until they were read.
-    Slots and action numbers are in the attribute "alarms".
-    """
-
-    _attr_has_entity_name = True
-    _attr_name = "Alarms"
-    _attr_icon = "mdi:alarm"
-    _attr_should_poll = False
-
-    def __init__(self, subentry: ConfigSubentry, bulb: IlumiBulb) -> None:
-        self._bulb = bulb
-        self._attr_unique_id = f"{format_mac(subentry.data[CONF_ADDRESS])}_alarms"
-        self._attr_device_info = bulb_device_info(subentry)
-
-    @property
-    def native_value(self) -> str | None:
-        alarms = self._bulb.alarms
-        if alarms is None:
-            return None
-        if not alarms:
-            return "none"
-        return "; ".join(f"{a['time']} {_days_text(a['days'])}" for a in alarms)[:255]
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {"alarms": self._bulb.alarms or []}
-
-    async def async_added_to_hass(self) -> None:
-        self.async_on_remove(self._bulb.async_add_listener(self.async_write_ha_state))
 
 
 class IlumiRhythmStageSensor(SensorEntity):

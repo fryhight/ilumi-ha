@@ -22,7 +22,7 @@ SUN = {
 
 def test_stage_times_follow_the_sun():
     times = rhythm.stage_times(DAY, BERLIN, SUN)
-    assert [t.strftime("%H:%M") for t in times] == ["07:34", "08:45", "16:12", "19:12"]
+    assert [t.strftime("%H:%M") for t in times] == ["07:34", "08:45", "16:12", "18:12"]
 
 
 def test_fallback_without_sun():
@@ -115,3 +115,39 @@ def test_stage_times_use_options():
     stages = rhythm.stages_from_options({"day_offset": 60})
     times = rhythm.stage_times(DAY, BERLIN, SUN, stages)
     assert times[1].strftime("%H:%M") == "09:15"
+
+
+def test_warmth_curve_hits_the_default_colours():
+    assert rhythm.colour_for_warmth(0) == (90, 90, 60, 255)
+    assert rhythm.colour_for_warmth(10) == (100, 80, 55, 255)
+    assert rhythm.colour_for_warmth(60) == (255, 110, 0, 200)
+    assert rhythm.colour_for_warmth(100) == (255, 100, 0, 160)
+    assert rhythm.colour_for_warmth(-5) == rhythm.colour_for_warmth(0)
+    assert rhythm.colour_for_warmth(250) == rhythm.colour_for_warmth(100)
+
+
+def test_warmth_option_and_own_colour():
+    stages = rhythm.stages_from_options({"day_warmth": 30})
+    assert stages[1].rgbw == rhythm.colour_for_warmth(30)
+    stages = rhythm.stages_from_options({"day_warmth": 30, "day_colour": "1, 2, 3, 4"})
+    assert stages[1].rgbw == (1, 2, 3, 4)
+    stages = rhythm.stages_from_options({"day_colour": ""})
+    assert stages[1].rgbw == (90, 90, 60, 255)
+
+
+def test_defaults_are_the_four_known_stages():
+    assert [(s.name, s.offset_minutes) for s in rhythm.DEFAULT_STAGES] == [
+        ("morning", 0), ("day", 30), ("evening", 0), ("night", 120)
+    ]
+
+
+def test_times_match_uses_the_last_written_times():
+    times = rhythm.stage_times(DAY, BERLIN, SUN)
+    written = [t.isoformat() for t in times]
+    assert rhythm.times_match(times, written)
+    later = [t + datetime.timedelta(minutes=8) for t in times]
+    assert rhythm.times_match(later, written)
+    much_later = [t + datetime.timedelta(minutes=12) for t in times]
+    assert not rhythm.times_match(much_later, written)
+    assert not rhythm.times_match(times, None)
+    assert not rhythm.times_match(times, written[:3])
