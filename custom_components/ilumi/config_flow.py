@@ -32,6 +32,7 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -365,8 +366,29 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         if not heard:
             return info.source
         return ", ".join(
-            f"{d.scanner.name} {d.advertisement.rssi} dBm" for d in heard
+            f"{self._scanner_name(d.scanner)} {d.advertisement.rssi} dBm"
+            for d in heard
         )
+
+    def _scanner_name(self, scanner: Any) -> str:
+        """The name of a proxy as it is called in Home Assistant, e.g. "Everything Presence Lite 01".
+
+        Falls back to the scanner's own name (the long ESPHome host name).
+        """
+        try:
+            registry = dr.async_get(self.hass)
+            source = format_mac(scanner.source)
+            device = registry.async_get_device(
+                connections={
+                    (dr.CONNECTION_NETWORK_MAC, source),
+                    (dr.CONNECTION_BLUETOOTH, source),
+                }
+            )
+            if device is not None:
+                return device.name_by_user or device.name or scanner.name
+        except Exception:  # noqa: BLE001 - only a label
+            pass
+        return scanner.name
 
     def _label_start(self, info: BluetoothServiceInfoBleak) -> str:
         """The colour a bulb shows, or its name if it could not be coloured."""

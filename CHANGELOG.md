@@ -3,7 +3,7 @@
 ## Unreleased
 
 **New**
-- **Setup wizard shows who hears a bulb:** every bulb in the list now says which Bluetooth adapters or proxies hear it and how strongly, e.g. `heard by everything-presence-lite-922e30 -62 dBm, hci0 -80 dBm`.
+- **Setup wizard shows who hears a bulb:** every bulb in the list now says which Bluetooth adapters or proxies hear it and how strongly, e.g. `heard by Everything Presence Lite 02 -62 dBm, hci0 -80 dBm`. A proxy is shown with the name it has in Home Assistant (the device name), not the long host name.
 
 **Fixed**
 - **Setup wizard hung while looking for bulbs:** a bulb that is not set up yet has no network key, but a failed connection still started the mesh search (a round of questions to every set-up bulb, behind a lock), so the list of found bulbs could take minutes. Bulbs that are not set up are now only tried directly, and the wizard shows its list after 20 seconds at the latest (bulbs that did not light up are listed by name only).
