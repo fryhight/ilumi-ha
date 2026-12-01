@@ -53,7 +53,6 @@ from .const import (
     HARDWARE_MODELS,
     MAX_CONNECTIONS,
     MODEL_A19,
-    MODELS,
     PICK_COLORS,
     PICK_RESET_SECONDS,
     RESET_COLOR,
@@ -114,15 +113,6 @@ def _parse_key(raw: str) -> int | None:
         except ValueError:
             return None
     return value if 0 <= value <= 0xFFFFFFFF else None
-
-
-def _model_selector() -> SelectSelector:
-    return SelectSelector(
-        SelectSelectorConfig(
-            options=[SelectOptionDict(value=m, label=m) for m in MODELS],
-            mode=SelectSelectorMode.DROPDOWN,
-        )
-    )
 
 
 class IlumiConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -487,9 +477,12 @@ class BulbSubentryFlow(ConfigSubentryFlow):
                         await self._async_commission(address, key, node_id)
                     except HomeAssistantError:
                         errors["base"] = "cannot_connect"
-                model = user_input[CONF_MODEL]
+                model = MODEL_A19
                 if not errors:
-                    # The bulb knows its own shape; the choice is only the fallback.
+                    # The bulb knows its own shape (hardware type 2 = A19,
+                    # 3 = BR30), so it is read, not asked. A19 is only the
+                    # start value for a bulb that does not answer; the bulb
+                    # corrects it when it is first reachable.
                     model = await self._async_detect_model(address, key) or model
                 if not errors:
                     self._coloured.clear()
@@ -507,7 +500,6 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         if manual:
             fields[vol.Required(CONF_ADDRESS)] = str
         fields[vol.Required(CONF_NAME, default=self._default_name)] = str
-        fields[vol.Required(CONF_MODEL, default=MODEL_A19)] = _model_selector()
         fields[vol.Required(CONF_SETUP, default=True)] = bool
         return self.async_show_form(
             step_id=step_id, data_schema=vol.Schema(fields), errors=errors
@@ -516,23 +508,15 @@ class BulbSubentryFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Change the name or the shape of a bulb."""
+        """Change the name of a bulb (the shape is read from the bulb)."""
         subentry = self._get_reconfigure_subentry()
         if user_input is not None:
             return self.async_update_and_abort(
                 self._get_entry(),
                 subentry,
                 title=user_input[CONF_NAME].strip() or subentry.title,
-                data_updates={CONF_MODEL: user_input[CONF_MODEL]},
             )
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_NAME, default=subentry.title): str,
-                vol.Required(
-                    CONF_MODEL, default=subentry.data.get(CONF_MODEL, MODEL_A19)
-                ): _model_selector(),
-            }
-        )
+        schema = vol.Schema({vol.Required(CONF_NAME, default=subentry.title): str})
         return self.async_show_form(step_id="reconfigure", data_schema=schema)
 
     async def _async_detect_model(self, address: str, key: int) -> str | None:

@@ -405,6 +405,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             self._async_bulb_gone(None)
         else:
             self.hass.async_create_background_task(self._manager.async_find_relay(self._address), "ilumi_async_find_relay")
+
     async def _async_sync_clock(self) -> None:
         """Set the clock of the bulb (it drifts a few seconds a day)."""
         try:
@@ -451,6 +452,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             self._attr_available = False
             self.async_write_ha_state()
             self.hass.async_create_background_task(self._manager.async_find_relay(self._address), "ilumi_async_find_relay")
+
     @callback
     def _async_bulb_seen(self, _info: Any, _change: Any) -> None:
         """First advertisement after the bulb was gone: it just got power.

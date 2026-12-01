@@ -5,6 +5,9 @@
 **New**
 - **Setup wizard shows who hears a bulb:** every bulb in the list now says which Bluetooth adapters or proxies hear it and how strongly, e.g. `heard by Everything Presence Lite 02 -62 dBm, hci0 -80 dBm`. A proxy is shown with the name it has in Home Assistant (the device name), not the long host name.
 
+**Changed**
+- **The shape is no longer asked.** Adding a bulb does not ask for A19 or BR30 any more, and the bulb's menu does not offer it. The shape is read from the bulb (hardware type 2 = A19, 3 = BR30). A bulb that does not answer starts as A19 and is corrected when it is first reachable, like every bulb that is already set up.
+
 **Fixed**
 - **Setup wizard hung while looking for bulbs:** a bulb that is not set up yet has no network key, but a failed connection still started the mesh search (a round of questions to every set-up bulb, behind a lock), so the list of found bulbs could take minutes. Bulbs that are not set up are now only tried directly, and the wizard shows its list after 20 seconds at the latest (bulbs that did not light up are listed by name only).
 - **Slow Home Assistant start:** the start-up work of the bulbs (reading the bulb's shape and alarms, clock sync, mesh search, circadian after power up) ran as normal tasks, which Home Assistant waits for while it starts ("Setup timed out for bootstrap"). They now run as background tasks and no longer hold the start back.

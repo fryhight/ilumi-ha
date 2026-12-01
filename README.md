@@ -31,11 +31,11 @@ Manually: copy `custom_components/ilumi` into `/config/custom_components/` and r
 1. Reset the bulb: switch it off and on **five times** in a row. It runs red, green, blue, white. It now has network key 0.
 2. On the Ilumi entry click **Add bulb**.
 3. Pick the bulb from the list. The closest bulb has the strongest signal. Every reset bulb lights up in its own colour and the list shows it, pick the colour of the bulb you want.
-4. Give it a name, pick its shape (A19 or BR30; the bulb reports it itself, the pick is only the fallback) and leave "Set up the bulb now" ticked. The bulb lights up white when it worked.
+4. Give it a name and leave "Set up the bulb now" ticked. The bulb lights up white when it worked. The shape (A19 or BR30) is not asked: the bulb reports it itself.
 
 A bulb that is set up starts bright white without the red-green-blue-white startup animation. A bulb that was never set up (key 0) plays the animation at every power-up.
 
-Untick "Set up the bulb now" only for a bulb that already has the key of the entry. The name and the shape can be changed later on the bulb's own menu. The shape sets the model in the device and a fitting icon for the light.
+Untick "Set up the bulb now" only for a bulb that already has the key of the entry. The name can be changed later on the bulb's own menu. The shape the bulb reports sets the model in the device and a fitting icon for the light; bulbs that are already set up are checked once when they are first reachable.
 
 If you upgrade from 0.2 or 0.3: those versions made one entry per bulb. Delete those entries, add Ilumi once as described above, reset your bulbs (five times off and on) and add them again.
 
