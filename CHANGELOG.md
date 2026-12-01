@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Changed**
+- Setup wizard: if no bulb is heard, it no longer lists every Bluetooth device. It offers to search again, to show all devices or to enter the address.
+
 **New**
 - **Setup wizard shows who hears a bulb:** every bulb in the list now says which Bluetooth adapters or proxies hear it and how strongly, e.g. `heard by Everything Presence Lite 02 -62 dBm, hci0 -80 dBm`. A proxy is shown with the name it has in Home Assistant (the device name), not the long host name.
 

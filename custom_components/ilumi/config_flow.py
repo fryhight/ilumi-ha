@@ -76,6 +76,7 @@ _MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 # Option values that cannot clash with an address.
 MANUAL = "manual_entry"
 SHOW_ALL = "show_all"
+RETRY = "search_again"
 # How many devices the "all devices" list shows, strongest signal first.
 MAX_ALL_DEVICES = 30
 # A bulb's name is in its scan response, which scanners only ask for when
@@ -242,6 +243,9 @@ class BulbSubentryFlow(ConfigSubentryFlow):
                 return await self.async_step_manual()
             if choice == SHOW_ALL:
                 return await self._async_show_list(show_all=True)
+            if choice == RETRY:
+                self._scanned = False
+                return await self._async_show_list(show_all=False)
             info = self._candidates.get(choice)
             self._address = choice
             if info is not None and has_name(info):
@@ -304,16 +308,12 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         elif bulbs:
             shown = bulbs
         else:
-            # No bulb recognised. A bulb whose name was not heard looks like
-            # any unnamed device, so those are offered, other named devices not.
-            shown = unnamed
-            show_all = not shown
-            if show_all:
-                shown = heard[:MAX_ALL_DEVICES]
-        if not shown:
+            # No bulb heard: do not list other devices, offer to search again.
+            shown = []
+        if not shown and show_all:
             return await self.async_step_manual()
         self._candidates = {info.address: info for info in shown}
-        if not show_all:
+        if shown and not show_all:
             await self._async_colour(shown)
 
         options = [
@@ -324,6 +324,13 @@ class BulbSubentryFlow(ConfigSubentryFlow):
             )
             for info in shown
         ]
+        if not shown:
+            options.append(
+                SelectOptionDict(
+                    value=RETRY,
+                    label="No bulb heard. Reset the bulb and search again",
+                )
+            )
         if not show_all:
             options.append(
                 SelectOptionDict(
