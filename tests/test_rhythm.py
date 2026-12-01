@@ -81,7 +81,7 @@ def test_default_stage_names_and_colours():
     names = [s.name for s in rhythm.DEFAULT_STAGES]
     assert names == ["morning", "day", "evening", "night"]
     assert rhythm.DEFAULT_STAGES[0].rgbw == (100, 80, 55, 255)
-    assert rhythm.DEFAULT_STAGES[0].brightness == 178  # 70 %
+    assert rhythm.DEFAULT_STAGES[0].brightness == 191  # 75 %
 
 
 def test_options_change_a_stage():
@@ -117,22 +117,28 @@ def test_stage_times_use_options():
     assert times[1].strftime("%H:%M") == "09:15"
 
 
-def test_warmth_curve_hits_the_default_colours():
-    assert rhythm.colour_for_warmth(0) == (90, 90, 60, 255)
-    assert rhythm.colour_for_warmth(10) == (100, 80, 55, 255)
-    assert rhythm.colour_for_warmth(60) == (255, 110, 0, 200)
-    assert rhythm.colour_for_warmth(100) == (255, 100, 0, 160)
-    assert rhythm.colour_for_warmth(-5) == rhythm.colour_for_warmth(0)
-    assert rhythm.colour_for_warmth(250) == rhythm.colour_for_warmth(100)
+def test_temperature_curve_hits_the_default_colours():
+    assert rhythm.colour_for_temperature(100) == (90, 90, 60, 255)
+    assert rhythm.colour_for_temperature(90) == (100, 80, 55, 255)
+    assert rhythm.colour_for_temperature(40) == (255, 110, 0, 200)
+    assert rhythm.colour_for_temperature(20) == (255, 100, 0, 160)
+    assert rhythm.colour_for_temperature(0) == (255, 70, 0, 60)
+    assert rhythm.colour_for_temperature(-5) == rhythm.colour_for_temperature(0)
+    assert rhythm.colour_for_temperature(250) == rhythm.colour_for_temperature(100)
 
 
-def test_warmth_option_and_own_colour():
-    stages = rhythm.stages_from_options({"day_warmth": 30})
-    assert stages[1].rgbw == rhythm.colour_for_warmth(30)
-    stages = rhythm.stages_from_options({"day_warmth": 30, "day_colour": "1, 2, 3, 4"})
+def test_temperature_option_and_own_colour():
+    stages = rhythm.stages_from_options({"day_temperature": 70})
+    assert stages[1].rgbw == rhythm.colour_for_temperature(70)
+    stages = rhythm.stages_from_options({"day_temperature": 70, "day_colour": "1, 2, 3, 4"})
     assert stages[1].rgbw == (1, 2, 3, 4)
     stages = rhythm.stages_from_options({"day_colour": ""})
     assert stages[1].rgbw == (90, 90, 60, 255)
+
+
+def test_default_brightness_percent():
+    percent = [round(s.brightness * 100 / 255) for s in rhythm.DEFAULT_STAGES]
+    assert percent == [75, 100, 75, 50]
 
 
 def test_defaults_are_the_four_known_stages():

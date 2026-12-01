@@ -27,36 +27,37 @@ class Stage:
     brightness: int  # 0 to 255
     anchor: str  # "sunrise" or "sunset"
     offset_minutes: int
-    warmth: int = 0  # 0 to 100, see colour_for_warmth
+    temperature: int = 100  # 100 clear white to 0 deepest warm, see colour_for_temperature
 
 
-# One "warmth" scale from 0 (clear white) to 100 (deep warm). The four anchor
-# colours were chosen by looking at them on the bulbs; in between, the colour
-# is mixed linearly. Warmth 0 is the Day colour, 100 the Night colour.
-WARMTH_CURVE: tuple[tuple[int, tuple[int, int, int, int]], ...] = (
-    (0, (90, 90, 60, 255)),
-    (10, (100, 80, 55, 255)),
-    (60, (255, 110, 0, 200)),
-    (100, (255, 100, 0, 160)),
+# One colour temperature scale from 100 (clear white) down to 0 (deepest warm,
+# a dark orange). The anchor colours were chosen by looking at them on the
+# bulbs; in between, the colour is mixed linearly. 100 is the Day colour.
+TEMPERATURE_CURVE: tuple[tuple[int, tuple[int, int, int, int]], ...] = (
+    (0, (255, 70, 0, 60)),
+    (20, (255, 100, 0, 160)),
+    (40, (255, 110, 0, 200)),
+    (90, (100, 80, 55, 255)),
+    (100, (90, 90, 60, 255)),
 )
 
 
-def colour_for_warmth(warmth: float) -> tuple[int, int, int, int]:
-    """The "r, g, b, w" colour for a warmth from 0 to 100 (clamped)."""
-    warmth = max(0.0, min(100.0, float(warmth)))
-    for (w0, c0), (w1, c1) in zip(WARMTH_CURVE, WARMTH_CURVE[1:]):
-        if warmth <= w1:
-            f = (warmth - w0) / (w1 - w0)
+def colour_for_temperature(temperature: float) -> tuple[int, int, int, int]:
+    """The "r, g, b, w" colour for a temperature from 0 to 100 (clamped)."""
+    temperature = max(0.0, min(100.0, float(temperature)))
+    for (t0, c0), (t1, c1) in zip(TEMPERATURE_CURVE, TEMPERATURE_CURVE[1:]):
+        if temperature <= t1:
+            f = (temperature - t0) / (t1 - t0)
             return tuple(round(a + (b - a) * f) for a, b in zip(c0, c1))  # type: ignore[return-value]
-    return WARMTH_CURVE[-1][1]
+    return TEMPERATURE_CURVE[-1][1]
 
 
-# Brightness is 0 to 255 (178 is 70 %).
+# Brightness is 0 to 255 (191 is 75 %, 128 is 50 %).
 DEFAULT_STAGES: tuple[Stage, ...] = (
-    Stage("morning", colour_for_warmth(10), 178, "dawn", 0, 10),
-    Stage("day", colour_for_warmth(0), 255, "sunrise", 30, 0),
-    Stage("evening", colour_for_warmth(60), 204, "sunset", 0, 60),
-    Stage("night", colour_for_warmth(100), 153, "sunset", 120, 100),
+    Stage("morning", colour_for_temperature(90), 191, "dawn", 0, 90),
+    Stage("day", colour_for_temperature(100), 255, "sunrise", 30, 100),
+    Stage("evening", colour_for_temperature(40), 191, "sunset", 0, 40),
+    Stage("night", colour_for_temperature(20), 128, "sunset", 120, 20),
 )
 STAGE_NAMES: tuple[str, ...] = tuple(s.name for s in DEFAULT_STAGES)
 # Kept for code that only needs the list; the real list can come from the options.
@@ -70,7 +71,7 @@ CONF_FADE_MINUTES = "fade_minutes"
 
 
 def option_key(stage: str, field: str) -> str:
-    """Name of the option of one stage ("offset", "brightness", "warmth" or "colour")."""
+    """Name of the option of one stage ("offset", "brightness", "temperature" or "colour")."""
     return f"{stage}_{field}"
 
 
@@ -89,9 +90,9 @@ def stages_from_options(options: dict | None) -> tuple[Stage, ...]:
     """The stages with the changes from the options applied to the defaults.
 
     The name and the sun event (dawn, sunrise, sunset) of a stage are fixed;
-    offset (minutes from that event), brightness (percent) and warmth
-    (0 to 100) can be changed. A colour "r,g,b,w" in the options replaces the
-    warmth (for experts). A wrong value falls back to the default.
+    offset (minutes from that event), brightness (percent) and colour
+    temperature (100 clear white to 0 deepest warm) can be changed. A colour
+    "r,g,b,w" in the options replaces the temperature (for experts). A wrong value falls back to the default.
     """
     options = options or {}
     result = []
@@ -106,21 +107,21 @@ def stages_from_options(options: dict | None) -> tuple[Stage, ...]:
             brightness = round(float(percent) * 255 / 100) if percent is not None else stage.brightness
         except (TypeError, ValueError):
             brightness = stage.brightness
-        warmth = options.get(option_key(stage.name, "warmth"), stage.warmth)
+        temperature = options.get(option_key(stage.name, "temperature"), stage.temperature)
         try:
-            warmth = max(0, min(100, int(warmth)))
+            temperature = max(0, min(100, int(temperature)))
         except (TypeError, ValueError):
-            warmth = stage.warmth
+            temperature = stage.temperature
         colour = options.get(option_key(stage.name, "colour"))
         rgbw = parse_colour(colour) if colour else None
         result.append(
             Stage(
                 stage.name,
-                rgbw or colour_for_warmth(warmth),
+                rgbw or colour_for_temperature(temperature),
                 max(1, min(255, brightness)),
                 stage.anchor,
                 offset,
-                warmth,
+                temperature,
             )
         )
     return tuple(result)
@@ -131,7 +132,7 @@ def stage_defaults_for_form(stage: Stage) -> dict:
     return {
         "offset": stage.offset_minutes,
         "brightness": round(stage.brightness * 100 / 255),
-        "warmth": stage.warmth,
+        "temperature": stage.temperature,
     }
 
 

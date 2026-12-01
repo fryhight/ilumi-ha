@@ -195,7 +195,7 @@ class IlumiOptionsFlow(OptionsFlow):
                     data[option_key(name, "brightness")] = int(
                         user_input[option_key(name, "brightness")]
                     )
-                    data[option_key(name, "warmth")] = int(user_input[option_key(name, "warmth")])
+                    data[option_key(name, "temperature")] = int(user_input[option_key(name, "temperature")])
                     data[option_key(name, "colour")] = (
                         user_input.get(option_key(name, "colour")) or ""
                     ).strip()
@@ -228,7 +228,7 @@ class IlumiOptionsFlow(OptionsFlow):
             fields[vol.Required(option_key(name, "brightness"), default=shown["brightness"])] = NumberSelector(
                 NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
             )
-            fields[vol.Required(option_key(name, "warmth"), default=shown["warmth"])] = NumberSelector(
+            fields[vol.Required(option_key(name, "temperature"), default=shown["temperature"])] = NumberSelector(
                 NumberSelectorConfig(min=0, max=100, step=1, mode=NumberSelectorMode.SLIDER)
             )
             fields[

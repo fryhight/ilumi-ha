@@ -1,9 +1,15 @@
 # Changelog
 
+## 0.10.1
+
+**Changed**
+- The scale of the colour setting is turned around and called **colour temperature**: 100 is clear white, lower is warmer, 0 is a new, deeper warm (a dark orange). The default colours of the four stages are unchanged (Day 100, Morning 90, Evening 40, Night 20). Setting names changed from `<stage>_warmth` to `<stage>_temperature`; set them again under Configure if you had changed them.
+- New default brightness: Morning 75 %, Day 100 %, Evening 75 %, Night 50 %.
+
 ## 0.10.0
 
 **Changed**
-- **Warmth instead of four colour numbers:** each stage of the day rhythm has a warmth from 0 (clear white) to 100 (deep warm) in the settings. The default stages sit exactly on the colours used so far (Day 0, Morning 10, Evening 60, Night 100). An own colour `red, green, blue, white` is still possible and replaces the warmth.
+- **Warmth instead of four colour numbers:** each stage of the day rhythm has a warmth in the settings (turned around in 0.10.1, see above). An own colour `red, green, blue, white` is still possible and replaces the warmth.
 - **Night starts 2 hours after sunset** (was 3).
 - **Nothing is read from the bulb any more** for the day rhythm: Home Assistant remembers what it wrote (kept over a restart) and writes the alarms again only when a time moved by more than 10 minutes, a setting changed, or the switch is turned on. Starting a bulb and the nightly check no longer need the bulb to answer. The alarms are no longer read at start-up either. "Read status" still reads them.
 - Turning the day rhythm on shows the colour of the running stage first and writes the alarms afterwards (about half a minute).
