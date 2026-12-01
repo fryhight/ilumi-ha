@@ -43,6 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 # often the search for a relay is repeated for a bulb that nobody hears.
 RELAY_VALID_SECONDS = 600
 RELAY_SEARCH_GAP_SECONDS = 300
+SHUTDOWN_WAIT_SECONDS = 5
 
 # A packet is built at send time, because the sequence number is only
 # known once the packet is really next in line. A factory may return a
@@ -401,8 +402,14 @@ class IlumiManager:
     async def async_shutdown(self) -> None:
         """Drop all connections, used when the last entry is unloaded."""
         for slot in self._slots:
-            async with slot.lock:
-                self._cancel_idle(slot)
+            self._cancel_idle(slot)
+            try:
+                # A command that is still trying to connect holds the lock for
+                # minutes. Do not make a reload wait for it.
+                async with asyncio.timeout(SHUTDOWN_WAIT_SECONDS):
+                    async with slot.lock:
+                        await self._async_disconnect(slot)
+            except TimeoutError:
                 await self._async_disconnect(slot)
 
     async def _async_ensure_connected(self, slot: _Slot, address: str) -> Any:
