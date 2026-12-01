@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+**Fixed**
+- The "Alarms" sensor showed "unknown" with the day rhythm on: reading eight alarm slots took longer than the wait. The wait is longer now, and the read is tried twice.
+- When the alarms could not be read, the nightly check took that as "missing" and rewrote them. It now leaves the alarms alone (no needless flash writes) and tries again the next night.
+- Switching the day rhythm on shows the colour of the running stage first and writes the alarms afterwards (that takes about half a minute), so the bulb no longer stays white meanwhile.
+
 ## 0.9.0
 
 **New**

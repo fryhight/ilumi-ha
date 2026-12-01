@@ -280,7 +280,7 @@ class IlumiBulb:
             for slot in range(ALARM_SLOTS)
         ]
         answers = await self.manager.async_query(
-            self.address, packets, 1.0 + 0.4 * ALARM_SLOTS
+            self.address, packets, 1.5 + 0.7 * ALARM_SLOTS
         )
         parsed = parse_alarm_answers(answers, ALARM_SLOTS)
         if parsed is None:
@@ -344,8 +344,14 @@ class IlumiBulb:
             known = self.hass.data.setdefault(DOMAIN, {}).setdefault("rhythm_signatures", {})
             changed = self.address in known and known[self.address] != signature
             alarms = await self.async_read_alarms()
-            if force or changed or not alarms_match(wanted, alarms):
+            if alarms is None:
+                alarms = await self.async_read_alarms()
+            if force or changed or (alarms is not None and not alarms_match(wanted, alarms)):
                 await self.async_write_stage_alarms(wanted)
+            elif alarms is None:
+                # Could not read them twice: leave the alarms alone (no flash
+                # write on a guess), the next nightly run tries again.
+                _LOGGER.debug("Alarms of %s not readable, not rewriting", self.address)
             known[self.address] = signature
         _index, rgbw, brightness = self.rhythm_stage_now()
         await self.async_store_start(("colour", rgbw, brightness))

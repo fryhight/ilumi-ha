@@ -198,8 +198,8 @@ class IlumiDayRhythmSwitch(SwitchEntity, RestoreEntity):
         try:
             await self._bulb.async_sync_time()
             await self._bulb.async_set_circadian(False)  # the bulb's own curve would fight the stages
+            await self._bulb.async_show_stage()  # the colour first, writing the alarms takes about half a minute
             await self._bulb.async_apply_rhythm(force=True)
-            await self._bulb.async_show_stage()
         except HomeAssistantError as err:
             raise HomeAssistantError(f"The bulb could not be reached: {err}") from err
 
