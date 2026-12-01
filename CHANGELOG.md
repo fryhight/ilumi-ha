@@ -7,6 +7,7 @@
 
 **Fixed**
 - **Setup wizard hung while looking for bulbs:** a bulb that is not set up yet has no network key, but a failed connection still started the mesh search (a round of questions to every set-up bulb, behind a lock), so the list of found bulbs could take minutes. Bulbs that are not set up are now only tried directly, and the wizard shows its list after 20 seconds at the latest (bulbs that did not light up are listed by name only).
+- **Slow Home Assistant start:** the start-up work of the bulbs (reading the bulb's shape and alarms, clock sync, mesh search, circadian after power up) ran as normal tasks, which Home Assistant waits for while it starts ("Setup timed out for bootstrap"). They now run as background tasks and no longer hold the start back.
 - **Thread error in the log:** the timer that refreshes the circadian colour was started through a plain lambda, so Home Assistant ran it in a worker thread and `async_write_ha_state` raised "calls async_write_ha_state from a thread other than the event loop" (which may crash Home Assistant or corrupt data). The timer callback is now marked as an event-loop callback.
 
 ## 0.8.0

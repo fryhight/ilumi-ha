@@ -316,7 +316,7 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
             )
         )
-        self.hass.async_create_task(self._async_read_alarms_later(30))
+        self.hass.async_create_background_task(self._async_read_alarms_later(30), "ilumi_async_read_alarms_later")
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -383,10 +383,10 @@ class IlumiLight(LightEntity, RestoreEntity):
             and self._bulb.clock_sync_due()
         ):
             self._syncing_clock = True
-            self.hass.async_create_task(self._async_sync_clock())
+            self.hass.async_create_background_task(self._async_sync_clock(), "ilumi_async_sync_clock")
         if self._attr_available and not self._model_checked:
             self._model_checked = True
-            self.hass.async_create_task(self._async_check_model())
+            self.hass.async_create_background_task(self._async_check_model(), "ilumi_async_check_model")
         present = bluetooth.async_address_present(
             self.hass, self._address, connectable=True
         )
@@ -404,8 +404,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         if self._attr_available:
             self._async_bulb_gone(None)
         else:
-            self.hass.async_create_task(self._manager.async_find_relay(self._address))
-
+            self.hass.async_create_background_task(self._manager.async_find_relay(self._address), "ilumi_async_find_relay")
     async def _async_sync_clock(self) -> None:
         """Set the clock of the bulb (it drifts a few seconds a day)."""
         try:
@@ -451,8 +450,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             _LOGGER.debug("Ilumi bulb %s is no longer seen", self._address)
             self._attr_available = False
             self.async_write_ha_state()
-            self.hass.async_create_task(self._manager.async_find_relay(self._address))
-
+            self.hass.async_create_background_task(self._manager.async_find_relay(self._address), "ilumi_async_find_relay")
     @callback
     def _async_bulb_seen(self, _info: Any, _change: Any) -> None:
         """First advertisement after the bulb was gone: it just got power.
@@ -480,7 +478,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             # The bulb's own circadian mode takes over, after a check of its clock.
             self.async_write_ha_state()
             self._async_show_circadian()
-            self.hass.async_create_task(self._async_circadian_after_power_up())
+            self.hass.async_create_background_task(self._async_circadian_after_power_up(), "ilumi_async_circadian_after_power_up")
             return
         # The colour and brightness attributes keep their last "on" values,
         # also while the bulb was off, so they are what the bulb showed last.
@@ -490,8 +488,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._want_rgbw = self._attr_rgbw_color  # type: ignore[assignment]
         self._want_brightness = self._attr_brightness
         self.async_write_ha_state()
-        self.hass.async_create_task(self._async_restore_after_power_up())
-
+        self.hass.async_create_background_task(self._async_restore_after_power_up(), "ilumi_async_restore_after_power_up")
     async def _async_read_alarms_later(self, delay: float) -> None:
         """Read the alarms of the bulb a little later (the bulb may be away)."""
         await asyncio.sleep(delay)
@@ -649,8 +646,7 @@ class IlumiLight(LightEntity, RestoreEntity):
             kind = ("colour", tuple(rgbw), int(brightness))
         else:
             return
-        self.hass.async_create_task(self._bulb.async_store_start(kind, wait))
-
+        self.hass.async_create_background_task(self._bulb.async_store_start(kind, wait), "ilumi_async_store_start")
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
         await self._bulb.async_sync_time()
