@@ -284,6 +284,21 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         ]
         bulbs = by_name + by_service
         unnamed = [info for info in heard if not has_name(info)]
+        _LOGGER.debug(
+            "Ilumi: %s recognised by name, %s by service, %s without a name",
+            len(by_name),
+            len(by_service),
+            len(unnamed),
+        )
+        for info in heard:
+            if looks_like_ilumi(info.name) or advertises_service(info) or has_name(info):
+                _LOGGER.debug(
+                    "Ilumi: heard %s name=%r rssi=%s ilumi_service=%s",
+                    info.address,
+                    info.name,
+                    info.rssi,
+                    advertises_service(info),
+                )
         if show_all:
             shown = heard[:MAX_ALL_DEVICES]
         elif bulbs:
@@ -372,7 +387,7 @@ class BulbSubentryFlow(ConfigSubentryFlow):
             source = format_mac(scanner.source)
             suffix = str(scanner.name).rsplit("-", 1)[-1].lower()
             suffix_ok = len(suffix) == 6 and all(c in "0123456789abcdef" for c in suffix)
-            for device in dr.async_get(self.hass).devices.values():
+            for device in dr.async_get(self.hass).devices:
                 for _kind, value in device.connections:
                     plain = value.replace(":", "").lower()
                     if value.lower() == source or (suffix_ok and plain.endswith(suffix)):
