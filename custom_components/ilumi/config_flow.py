@@ -373,19 +373,20 @@ class BulbSubentryFlow(ConfigSubentryFlow):
     def _scanner_name(self, scanner: Any) -> str:
         """The name of a proxy as it is called in Home Assistant, e.g. "Everything Presence Lite 01".
 
-        Falls back to the scanner's own name (the long ESPHome host name).
+        An ESPHome proxy reports itself by its Bluetooth address (the Wi-Fi
+        address plus two) and by a host name that ends in the last three
+        bytes of its Wi-Fi address. Both are tried against the connections of
+        the devices. Falls back to the scanner's own name.
         """
         try:
-            registry = dr.async_get(self.hass)
             source = format_mac(scanner.source)
-            device = registry.async_get_device(
-                connections={
-                    (dr.CONNECTION_NETWORK_MAC, source),
-                    (dr.CONNECTION_BLUETOOTH, source),
-                }
-            )
-            if device is not None:
-                return device.name_by_user or device.name or scanner.name
+            suffix = str(scanner.name).rsplit("-", 1)[-1].lower()
+            suffix_ok = len(suffix) == 6 and all(c in "0123456789abcdef" for c in suffix)
+            for device in dr.async_get(self.hass).devices.values():
+                for _kind, value in device.connections:
+                    plain = value.replace(":", "").lower()
+                    if value.lower() == source or (suffix_ok and plain.endswith(suffix)):
+                        return device.name_by_user or device.name or scanner.name
         except Exception:  # noqa: BLE001 - only a label
             pass
         return scanner.name
