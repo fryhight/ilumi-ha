@@ -81,6 +81,7 @@ MAX_ALL_DEVICES = 30
 # A bulb's name is in its scan response, which scanners only ask for when
 # active scanning is requested. The list is built after this many seconds.
 SCAN_SECONDS = 5
+COLOUR_TIMEOUT_SECONDS = 20
 
 
 def looks_like_ilumi(name: str | None) -> bool:
@@ -358,12 +359,19 @@ class BulbSubentryFlow(ConfigSubentryFlow):
         """
         await self._async_reset_colours()
         pairs = list(zip(shown, PICK_COLORS))
-        results = await asyncio.gather(
-            *(self._async_light(info.address, color) for info, (_, color) in pairs),
-            return_exceptions=True,
-        )
-        for (info, (name, _)), result in zip(pairs, results):
-            if not isinstance(result, Exception):
+        tasks = [
+            asyncio.ensure_future(self._async_light(info.address, color))
+            for info, (_, color) in pairs
+        ]
+        # Do not let a bulb that is hard to connect to hold the list back:
+        # after COLOUR_TIMEOUT_SECONDS the list is shown with the bulbs that
+        # did light up coloured and the others by name only.
+        await asyncio.wait(tasks, timeout=COLOUR_TIMEOUT_SECONDS)
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        for (info, (name, _)), task in zip(pairs, tasks):
+            if task.done() and not task.cancelled() and task.exception() is None:
                 self._coloured[info.address] = name
         self._start_reset_timer()
 

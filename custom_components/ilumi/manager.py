@@ -115,6 +115,11 @@ class IlumiManager:
         that nobody hears. At most one round per few minutes, because each
         question needs a Bluetooth connection.
         """
+        if address not in self._keys:
+            # A bulb that is not set up yet (the setup wizard) has no network
+            # key, so it can never show up in a neighbour table. Commissioning
+            # is direct only; do not start a round of questions for it.
+            return None
         relay = self.relay_for(address)
         now = time.monotonic()
         if relay is not None and now - self._relays[address][1] < RELAY_VALID_SECONDS / 2:
