@@ -1,6 +1,6 @@
 """What is shared by the entities of one Ilumi bulb.
 
-A bulb has a light, a switch for its circadian mode and two buttons. They
+A bulb has a light, a switch for its day rhythm and two buttons. They
 all talk to the bulb through this object, so the commands and the known
 state of the bulb are in one place.
 """
@@ -24,7 +24,6 @@ from .const import (
     ALARM_ACTION_BASE,
     ALARM_SLOTS,
     CLOCK_SYNC_INTERVAL_SECONDS,
-    CLOCK_TOLERANCE_SECONDS,
     DOMAIN,
     HARDWARE_MODELS,
     START_ACTION_DELAY_SECONDS,
@@ -41,7 +40,6 @@ from .rhythm import (
     stages_from_options,
 )
 from .protocol import (
-    CMD_ENABLE_CIRCADIAN,
     CMD_GET_ALARM_DATA,
     CMD_GET_BULB_COLOR,
     CMD_GET_DATE_TIME,
@@ -60,8 +58,6 @@ from .protocol import (
     set_daily_alarm,
     start_action_packets,
     describe_notification,
-    enable_circadian,
-    parse_clock_and_circadian,
     read_command,
     set_date_time,
 )
@@ -110,7 +106,7 @@ def alarms_to_local(parsed: list) -> list[dict]:
 
 
 class IlumiBulb:
-    """One bulb: its address, its key and what is known about its circadian mode."""
+    """One bulb: its address, its key and what is known about it."""
 
     def __init__(
         self, hass: HomeAssistant, manager: IlumiManager, address: str, network_key: int
@@ -120,12 +116,6 @@ class IlumiBulb:
         self.address = address
         self.network_key = network_key
         manager.register_bulb(address, network_key)
-        # The circadian mode is "wanted" when the user switched it on. It is
-        # also what the integration brings back after a power cut.
-        self.circadian = False
-        # "Always circadian": after a power cut, and when the light is turned
-        # on again, the bulb goes back into its circadian mode.
-        self.always = True
         # "Day rhythm": four stages written into the bulb as alarms (see rhythm.py).
         self.rhythm = False
         self._listeners: list[Callable[[], None]] = []
@@ -149,7 +139,7 @@ class IlumiBulb:
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
-        """Call listener whenever the known circadian state changes."""
+        """Call listener whenever the shared state of the bulb changes."""
         self._listeners.append(listener)
 
         @callback
@@ -164,26 +154,10 @@ class IlumiBulb:
         for listener in list(self._listeners):
             listener()
 
-    @callback
-    def async_set_known_circadian(self, value: bool) -> None:
-        """Remember the state without sending anything (restore, or read back)."""
-        if self.circadian != value:
-            self.circadian = value
-            self._notify()
-
-    @callback
-    def async_set_always(self, value: bool) -> None:
-        """Remember the "always circadian" wish (nothing is sent to the bulb)."""
-        if self.rhythm:
-            value = False  # the day rhythm and "always circadian" exclude each other
-        if self.always != value:
-            self.always = value
-            self._notify()
-
     async def async_store_start(self, kind: tuple, extra_delay: float = 0.0) -> None:
         """Teach the bulb what to do at power-up, after a short pause.
 
-        kind is ("circadian",) or ("colour", (r, g, b, w), brightness). A
+        kind is ("colour", (r, g, b, w), brightness). A
         slider fires many changes, so the write waits until it was quiet for
         a few seconds. Nothing is sent when the bulb already has this.
         """
@@ -195,11 +169,8 @@ class IlumiBulb:
         if generation != self._start_generation:
             return
         key = self.network_key
-        if kind[0] == "circadian":
-            command, payload = CMD_ENABLE_CIRCADIAN, bytes([1])
-        else:
-            r, g, b, w, level = normalize_for_bulb(kind[1], kind[2])
-            command, payload = CMD_SET_COLOR, bytes([r, g, b, w, level, 0, 0])
+        r, g, b, w, level = normalize_for_bulb(kind[1], kind[2])
+        command, payload = CMD_SET_COLOR, bytes([r, g, b, w, level, 0, 0])
         packets: list[Packet] = [
             (
                 lambda seq: start_action_packets(
@@ -229,7 +200,7 @@ class IlumiBulb:
 
         local_time is in Home Assistant's time zone and is turned into UTC
         here (the bulb only knows UTC). weekdays are 0 (Monday) to 6 (Sunday).
-        mode is "circadian", "colour" or "off". The alarm lives in the bulb.
+        mode is "colour" or "off". The alarm lives in the bulb.
         """
         if not 0 <= slot < ALARM_SLOTS:
             raise HomeAssistantError(f"Alarm slot must be 0 to {ALARM_SLOTS - 1}")
@@ -249,9 +220,7 @@ class IlumiBulb:
             utc_time = utc
             mask |= 1 << ((utc.weekday() + 1) % 7)  # Sunday=1, Monday=2, ...
         assert utc_time is not None
-        if mode == "circadian":
-            command, payload = CMD_ENABLE_CIRCADIAN, bytes([1])
-        elif mode == "off":
+        if mode == "off":
             command, payload = CMD_SET_COLOR, bytes([0, 0, 0, 0, 0, 0, 0])
         else:
             r, g, b, w, level = normalize_for_bulb(rgbw, brightness)
@@ -426,14 +395,9 @@ class IlumiBulb:
 
     @callback
     def async_set_rhythm(self, value: bool) -> None:
-        """Remember the "day rhythm" wish (nothing is sent to the bulb).
-
-        The day rhythm and "always circadian" exclude each other.
-        """
+        """Remember the "day rhythm" wish (nothing is sent to the bulb)."""
         if self.rhythm != value:
             self.rhythm = value
-            if value:
-                self.always = False
             self._notify()
 
     async def async_end_rhythm(self) -> None:
@@ -467,70 +431,6 @@ class IlumiBulb:
         )
         self.last_clock_sync = time.monotonic()
 
-    async def async_set_circadian(self, enabled: bool) -> None:
-        """Switch the circadian mode of the bulb itself on or off."""
-        key = self.network_key
-        await self.manager.async_send(
-            self.address, [(lambda seq: enable_circadian(key, seq, enabled), True)]
-        )
-        self.async_set_known_circadian(enabled)
-
-    async def async_turn_on_circadian(self) -> None:
-        """The switch was turned on: set the clock if needed, then start the mode."""
-        await self.async_ensure_circadian()
-
-    async def async_ensure_circadian(self) -> None:
-        """Make sure the bulb runs its circadian mode with a correct clock.
-
-        The bulb is asked first. Its clock is only set when it is off by more
-        than a couple of minutes (or cannot be read), and the circadian mode
-        is only switched on when it is not on already.
-        """
-        key = self.network_key
-        packets: list[Packet] = [
-            (lambda seq: read_command(key, seq, CMD_GET_DATE_TIME), True),
-            (lambda seq: read_command(key, seq, CMD_ENABLE_CIRCADIAN), True),
-        ]
-        answers = await self.manager.async_query(
-            self.address,
-            packets,
-            3.0,
-            expect={CMD_GET_DATE_TIME, CMD_ENABLE_CIRCADIAN},
-        )
-        circadian, clock = parse_clock_and_circadian(answers)
-        clock_ok = (
-            clock is not None
-            and abs(clock - int(time.time())) <= CLOCK_TOLERANCE_SECONDS
-        )
-        _LOGGER.debug(
-            "Ilumi bulb %s: clock %s (%s), circadian %s",
-            self.address,
-            clock,
-            "ok" if clock_ok else "will be set",
-            circadian,
-        )
-        if not clock_ok:
-            await self.async_sync_time()
-        if circadian is not True:
-            await self.async_set_circadian(True)
-        else:
-            self.async_set_known_circadian(True)
-        if self.always:
-            # Teach the bulb to start its circadian mode by itself.
-            self.hass.async_create_background_task(self.async_store_start(("circadian",)), "ilumi_async_store_start")
-    async def async_read_circadian(self) -> None:
-        """Ask the bulb whether its circadian mode is on, and remember the answer."""
-        key = self.network_key
-        packets: list[Packet] = [
-            (lambda seq: read_command(key, seq, CMD_ENABLE_CIRCADIAN), True)
-        ]
-        answers = await self.manager.async_query(
-            self.address, packets, 3.0, expect={CMD_ENABLE_CIRCADIAN}
-        )
-        circadian, _clock = parse_clock_and_circadian(answers)
-        if circadian is not None:
-            self.async_set_known_circadian(circadian)
-
     async def async_read_model(self) -> str | None:
         """The shape of the bulb (A19 or BR30) as the bulb reports it, or None.
 
@@ -556,8 +456,7 @@ class IlumiBulb:
         """Ask the bulb what it knows and show the answers as a notification.
 
         Read only: model number, firmware, current colour and the bulb's
-        clock. The circadian mode is not asked for: command 42 without a
-        value brought no answer value and may switch the mode on.
+        clock.
         """
         key = self.network_key
         commands = [

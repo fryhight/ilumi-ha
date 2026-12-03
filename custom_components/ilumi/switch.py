@@ -1,4 +1,4 @@
-"""Switch for the "always circadian" wish of an Ilumi bulb, and the shared device info."""
+"""Day rhythm switch of an Ilumi bulb, and the shared device info."""
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +36,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up one circadian switch per bulb sub-entry."""
+    """Set up one day rhythm switch per bulb sub-entry."""
     manager: IlumiManager = hass.data[DOMAIN]["manager"]
     for subentry_id, subentry in entry.subentries.items():
         bulb = async_get_bulb(
@@ -156,7 +156,6 @@ class IlumiDayRhythmSwitch(SwitchEntity, RestoreEntity):
         self._async_schedule_next_stage()
         try:
             await self._bulb.async_sync_time()
-            await self._bulb.async_set_circadian(False)  # the bulb's own curve would fight the stages
             await self._bulb.async_show_stage()  # the colour first, writing the alarms takes about half a minute
             await self._bulb.async_apply_rhythm(force=True)
         except HomeAssistantError as err:

@@ -1,4 +1,4 @@
-"""Buttons of an Ilumi bulb: start circadian, set clock, read status."""
+"""Buttons of an Ilumi bulb: set clock, read status."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -62,7 +62,7 @@ class IlumiSetClockButton(_IlumiButton):
 
 
 class IlumiReadStatusButton(_IlumiButton):
-    """Read model, colour, circadian state and clock; the answer is a notification."""
+    """Read model, colour and clock; the answer is a notification."""
 
     _attr_name = "Read status"
     _attr_icon = "mdi:text-box-search-outline"

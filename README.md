@@ -67,14 +67,10 @@ The bulbs form a Bluetooth mesh. A bulb that no Bluetooth proxy hears is reached
 - Switch **Day rhythm**: four stages through the day, timed by the sun (Morning from dawn, Day 30 minutes after sunrise, Evening from sunset, Night 2 hours after sunset), stored in the bulb as alarms with a 15 minute fade. They keep running without Home Assistant and after a power cut, and nothing is read from the bulb: Home Assistant remembers what it wrote and only writes again when the sun has moved a time by more than 10 minutes or you changed a setting. Under Configure each stage has the minutes after its sun event, the brightness and a **colour temperature** from 100 (clear white) down to 0 (deepest warm, a dark orange); an own colour `red, green, blue, white` replaces the temperature, and the fade time is set there too. Turn it on per bulb; turning it off removes the stage alarms. The sensor **Day stage** shows the stage that runs now.
 - Buttons **Set clock** and **Read status**.
 
-For a bulb that should use its own circadian mode, take it out of Adaptive Lighting. Adaptive Lighting keeps sending colours and every colour ends the mode.
-
 ## Services
 
 - `ilumi.sync_time`: set the clock inside the bulb.
-- `ilumi.set_circadian`: switch the bulb's own circadian mode on or off.
-- `ilumi.upload_day_profile`: store your own colour profile for the day in the bulb. Put times in quotes in YAML (`"07:00"`).
-- `ilumi.set_alarm`: daily alarm inside the bulb (time in your local time, weekdays, slot 0 to 7, action circadian / colour / off). Works without Home Assistant.
+- `ilumi.set_alarm`: daily alarm inside the bulb (time in your local time, weekdays, slot 0 to 7, action colour / off). Works without Home Assistant.
 - The light has the attribute `alarms` after **Read status** (what the bulb holds).
 - `ilumi.clear_alarms`: delete one alarm (slot) or all.
 - `ilumi.read_status`: read model, firmware, colour, clock, hardware type and alarm memory and show them as a notification.

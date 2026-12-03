@@ -107,3 +107,4 @@ reachable from `ilumi.send_command`.
 - One bulb (living room table) shows a warm colour (r=255 g=0 b=0 w=205, brightness 205) at 19:40 with no alarms in slots 0 and 1; why is still unknown.
 - Fade in an alarm: an alarm action with SET_COLOR_SMOOTH (command 37, fade time in milliseconds, or in seconds above 65 s) fades to the colour when the alarm fires; tested with a 60 second fade, too soft to see jumping.
 - The stage colours were picked by looking at them on a BR30 (living room sofa): morning r100 g80 b55 w255 at 70 %, day r90 g90 b60 w255 at 100 %, evening r255 g110 b0 w200 at 80 %, night r255 g100 b0 w160 at 60 %.
+- Since 0.11.0 the integration no longer uses the bulb's own circadian mode (command 42). Sent without a payload (as a read) it appears to switch the mode on; not proven.

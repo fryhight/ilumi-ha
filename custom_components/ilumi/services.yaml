@@ -4,30 +4,6 @@ sync_time:
       integration: ilumi
       domain: light
 
-set_circadian:
-  target:
-    entity:
-      integration: ilumi
-      domain: light
-  fields:
-    enabled:
-      required: true
-      default: true
-      selector:
-        boolean:
-
-upload_day_profile:
-  target:
-    entity:
-      integration: ilumi
-      domain: light
-  fields:
-    profile:
-      required: true
-      example: '[{"time": "07:00", "color": "FFD7A0"}, {"time": "22:00", "color": "FF7A00"}]'
-      selector:
-        object:
-
 read_status:
   target:
     entity:
@@ -85,10 +61,10 @@ set_alarm:
           multiple: true
           options: [mon, tue, wed, thu, fri, sat, sun]
     mode:
-      default: circadian
+      default: colour
       selector:
         select:
-          options: [circadian, colour, "off"]
+          options: [colour, "off"]
     rgb_color:
       selector:
         color_rgb:

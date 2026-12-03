@@ -31,7 +31,6 @@ CMD_GET_BULB_COLOR = 16
 CMD_CANDLE_MODE = 35
 CMD_SET_COLOR_SMOOTH = 37
 CMD_GET_DEVICE_INFO = 40
-CMD_ENABLE_CIRCADIAN = 42
 CMD_ADD_ACTION = 50
 CMD_SET_DEFAULT_ACTION_IDX = 56
 CMD_GET_HARDWARE_TYPE = 70
@@ -281,94 +280,6 @@ def set_date_time(network_key: int, seq: int, timestamp: int) -> bytes:
     )
 
 
-def enable_circadian(network_key: int, seq: int, enabled: bool) -> bytes:
-    """ENABLE_CIRCADIAN: switch the bulb's own circadian mode on or off."""
-    return pack_header(network_key, seq, CMD_ENABLE_CIRCADIAN) + struct.pack(
-        "<B", 1 if enabled else 0
-    )
-
-
-def circadian_frames(profile: dict[str, tuple[int, int, int]], now_seconds: int):
-    """Turn a day profile into the frames of a repeating 24 hour pattern.
-
-    profile maps "HH:MM" to an (r, g, b) colour. Same logic as the SDK's
-    upload_circadian_profile: the list starts at "now", so the bulb fades
-    towards the next point of the day first and then goes round the clock.
-    Returns (start_colour, frames). start_colour is the colour that applies
-    at "now". Every frame fades for as long as it takes to reach its point
-    from the one before.
-
-    The SDK's pattern is shorter than a day by the time that has passed since
-    the current point, so its loop would start a little earlier every day.
-    Here the last frame therefore holds its colour for that time, which makes
-    the whole loop exactly 24 hours.
-    """
-    if not profile:
-        raise ValueError("The profile is empty")
-    day = 24 * 3600
-    points = []
-    for key in sorted(profile):
-        hours, minutes = key.split(":")
-        points.append((int(hours) * 3600 + int(minutes) * 60, profile[key]))
-    current = -1
-    for index, (at, _colour) in enumerate(points):
-        if at <= now_seconds:
-            current = index
-        else:
-            break
-    if current == -1:
-        current = len(points) - 1  # before the first point: the last one of yesterday
-    count = len(points)
-    frames = []
-    for step in range(count):
-        index = (current + 1 + step) % count
-        at, (r, g, b) = points[index]
-        if step == 0:
-            start = now_seconds
-        else:
-            start = points[(index - 1) % count][0]
-        duration = at - start if at > start else day - start + at
-        frames.append(
-            {
-                "r": r,
-                "g": g,
-                "b": b,
-                "w": 0,
-                "brightness": 255,
-                "sustain_ms": 0,
-                "transit_ms": duration * 1000,
-            }
-        )
-    frames[-1]["sustain_ms"] = ((now_seconds - points[current][0]) % day) * 1000
-    return points[current][1], frames
-
-
-def circadian_colour_at(
-    profile: dict[str, tuple[int, int, int]], now_seconds: float
-) -> tuple[int, int, int]:
-    """The (r, g, b) colour of a day profile at a time of day, fading between points."""
-    day = 24 * 3600
-    points = []
-    for key in sorted(profile):
-        hours, minutes = key.split(":")
-        points.append((int(hours) * 3600 + int(minutes) * 60, profile[key]))
-    now = now_seconds % day
-    before = points[-1]
-    after = points[0]
-    for index, point in enumerate(points):
-        if point[0] <= now:
-            before = point
-            after = points[(index + 1) % len(points)]
-    start = before[0]
-    end = after[0]
-    span = (end - start) % day or day
-    passed = (now - start) % day
-    fraction = min(1.0, passed / span)
-    return tuple(
-        int(round(a + (b - a) * fraction)) for a, b in zip(before[1], after[1])
-    )  # type: ignore[return-value]
-
-
 def read_command(network_key: int, seq: int, command: int, payload: bytes = b"") -> bytes:
     """A command that only asks the bulb for something (header plus payload)."""
     return pack_header(network_key, seq, command) + payload
@@ -403,10 +314,6 @@ def describe_notification(data: bytes) -> str:
                 f"clock: {shown:%Y-%m-%d %H:%M:%S} UTC, {off:+d} s compared with "
                 f"the real time  [{raw}]"
             )
-        if command == CMD_ENABLE_CIRCADIAN:
-            if len(data) >= 5:
-                return f"circadian mode: {'on' if data[4] else 'off'}  [{raw}]"
-            return f"circadian mode: the answer carries no on/off value  [{raw}]"
         if command == CMD_GET_HARDWARE_TYPE and len(data) >= 6:
             value = struct.unpack("<H", data[4:6])[0]
             return f"hardware type: {value}  [{raw}]"
@@ -417,26 +324,6 @@ def describe_notification(data: bytes) -> str:
     except struct.error:
         pass
     return f"command {command}: {raw}"
-
-
-def parse_clock_and_circadian(answers):
-    """Pick the bulb's clock and circadian state out of its answers.
-
-    Returns (circadian_on, clock). Each is None when no usable answer came.
-    The clock layout (seconds since 1970 as a uint32 right after the 4 byte
-    answer header) is a guess until it is seen on a real bulb; a value that
-    is not a plausible date is treated as no answer.
-    """
-    circadian = None
-    clock = None
-    for data in answers:
-        if len(data) >= 5 and data[0] == CMD_ENABLE_CIRCADIAN:
-            circadian = bool(data[4])
-        elif len(data) >= 8 and data[0] == CMD_GET_DATE_TIME:
-            stamp = struct.unpack("<I", data[4:8])[0]
-            if 946_684_800 <= stamp <= 4_102_444_800:  # years 2000 to 2100
-                clock = stamp
-    return circadian, clock
 
 
 def from_bcd(value: int) -> int:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+**Removed**
+- Everything around the circadian mode built into the bulb: the services `set_circadian` and `upload_day_profile`, the alarm action `circadian` (`set_alarm` now takes `colour` or `off`), command 42 in `send_command`, and the old "always circadian" logic. The day rhythm (own colours, stored as alarms) replaces it. A bulb without day rhythm now comes back after a power cut with its last colour.
+
 ## 0.10.2
 
 **Fixed**

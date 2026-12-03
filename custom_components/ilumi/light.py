@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 import logging
-import re
 from typing import Any
 
 import voluptuous as vol
@@ -33,16 +32,12 @@ from homeassistant.helpers.device_registry import (
 )
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import dt as dt_util
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
     ALARM_SLOTS,
     LAB_ALLOWED_COMMANDS,
-    CIRCADIAN_DISPLAY_PROFILE,
-    CIRCADIAN_DISPLAY_REFRESH_MINUTES,
-    CIRCADIAN_SCENE_INDEX,
     CONF_ADDRESS,
     CONF_MODEL,
     CONF_NETWORK_KEY,
@@ -59,9 +54,7 @@ from .protocol import (
     describe_notification,
     pack_header,
     set_color_smooth,
-    circadian_colour_at,
     candle_mode,
-    circadian_frames,
     normalize_for_bulb,
     pattern_packets,
     proxy_message,
@@ -87,31 +80,9 @@ PRESENCE_CHECK_SECONDS = 15
 PARALLEL_UPDATES = 0  # commands to different bulbs may run at the same time
 
 SERVICE_SYNC_TIME = "sync_time"
-SERVICE_SET_CIRCADIAN = "set_circadian"
-SERVICE_UPLOAD_PROFILE = "upload_day_profile"
 SERVICE_READ_STATUS = "read_status"
 SERVICE_SET_ALARM = "set_alarm"
 SERVICE_CLEAR_ALARMS = "clear_alarms"
-ATTR_ENABLED = "enabled"
-ATTR_PROFILE = "profile"
-_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
-
-
-def _hex_to_rgb(value: str) -> tuple[int, int, int]:
-    """Convert "RRGGBB" or "#RRGGBB" to an (r, g, b) tuple."""
-    match = _COLOR_RE.match(str(value).strip())
-    if match is None:
-        raise vol.Invalid(f"{value!r} is not a colour like FFA700")
-    number = int(match.group(1), 16)
-    return (number >> 16) & 255, (number >> 8) & 255, number & 255
-
-
-_PROFILE_POINT = vol.Schema(
-    {
-        vol.Required("time"): cv.time,
-        vol.Required("color"): vol.All(cv.string, _hex_to_rgb),
-    }
-)
 
 
 async def async_setup_entry(
@@ -139,11 +110,6 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service(
         SERVICE_READ_STATUS, {}, "async_read_status"
-    )
-    platform.async_register_entity_service(
-        SERVICE_SET_CIRCADIAN,
-        {vol.Required(ATTR_ENABLED): cv.boolean},
-        "async_set_circadian",
     )
     platform.async_register_entity_service(
         "send_command",
@@ -191,9 +157,7 @@ async def async_setup_entry(
             vol.Optional("days", default=list(_WEEKDAYS)): vol.All(
                 cv.ensure_list, [vol.In(list(_WEEKDAYS))], vol.Length(min=1)
             ),
-            vol.Optional("mode", default="circadian"): vol.In(
-                ["circadian", "colour", "off"]
-            ),
+            vol.Optional("mode", default="colour"): vol.In(["colour", "off"]),
             vol.Optional("rgb_color"): vol.All(
                 vol.ExactSequence((cv.byte, cv.byte, cv.byte)), vol.Coerce(tuple)
             ),
@@ -211,15 +175,6 @@ async def async_setup_entry(
             )
         },
         "async_clear_alarms",
-    )
-    platform.async_register_entity_service(
-        SERVICE_UPLOAD_PROFILE,
-        {
-            vol.Required(ATTR_PROFILE): vol.All(
-                cv.ensure_list, [_PROFILE_POINT], vol.Length(min=1, max=24)
-            )
-        },
-        "async_upload_day_profile",
     )
 
 
@@ -253,7 +208,6 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._subentry = subentry
         self._model_checked = False
         self._syncing_clock = False
-        self._known_always = bulb.always
         self._address: str = subentry.data[CONF_ADDRESS]
         self._network_key: int = entry.data[CONF_NETWORK_KEY]
         model: str = subentry.data.get(CONF_MODEL, MODEL_A19)
@@ -307,15 +261,7 @@ class IlumiLight(LightEntity, RestoreEntity):
                 timedelta(seconds=PRESENCE_CHECK_SECONDS),
             )
         )
-        self._known_always = self._bulb.always
         self.async_on_remove(self._bulb.async_add_listener(self._async_bulb_changed))
-        self.async_on_remove(
-            async_track_time_interval(
-                self.hass,
-                callback(lambda _now: self._async_show_circadian()),
-                timedelta(minutes=CIRCADIAN_DISPLAY_REFRESH_MINUTES),
-            )
-        )
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -333,15 +279,6 @@ class IlumiLight(LightEntity, RestoreEntity):
     @callback
     def _async_bulb_changed(self) -> None:
         """The shared bulb state changed: follow it."""
-        if self._bulb.always != self._known_always:
-            self._known_always = self._bulb.always
-            self._async_teach_start(
-                bool(self._attr_is_on),
-                self._attr_effect,
-                self._attr_rgbw_color,
-                self._attr_brightness or 255,
-            )
-        self._async_show_circadian()
         if getattr(self, "entity_id", None):
             self.async_write_ha_state()
 
@@ -355,25 +292,6 @@ class IlumiLight(LightEntity, RestoreEntity):
             "alarms": alarms
             or "none",
         }
-
-    @callback
-    def _async_show_circadian(self) -> None:
-        """While the bulb's circadian mode runs, show its colour for this time of day.
-
-        The bulb does not report its real colour in that mode, so this is an
-        estimate from the standard profile.
-        """
-        if self._bulb.rhythm:
-            return  # the day rhythm shows the colour of its stage, not the estimate
-        if not (self._bulb.circadian and self._attr_is_on and self._attr_available):
-            return
-        local = dt_util.now()
-        seconds = local.hour * 3600 + local.minute * 60 + local.second
-        r, g, b = circadian_colour_at(CIRCADIAN_DISPLAY_PROFILE, seconds)
-        self._attr_rgbw_color = (r, g, b, 0)
-        self._attr_brightness = 255
-        self._attr_effect = None
-        self.async_write_ha_state()
 
     @callback
     def _async_check_presence(self, _now: datetime) -> None:
@@ -467,11 +385,7 @@ class IlumiLight(LightEntity, RestoreEntity):
         if self._attr_available:
             return
         self._bulb.last_clock_sync = None  # a bulb that was off gets its clock checked
-        _LOGGER.debug(
-            "Ilumi bulb %s is back (always circadian: %s)",
-            self._address,
-            self._bulb.always,
-        )
+        _LOGGER.debug("Ilumi bulb %s is back", self._address)
         self._attr_available = True
         self._attr_is_on = True
         self._attr_effect = None
@@ -484,12 +398,6 @@ class IlumiLight(LightEntity, RestoreEntity):
             self._async_take_stage_colour()
             self.async_write_ha_state()
             self.hass.async_create_background_task(self._async_rhythm_after_power_up(), "ilumi_async_rhythm_after_power_up")
-            return
-        if self._bulb.always:
-            # The bulb's own circadian mode takes over, after a check of its clock.
-            self.async_write_ha_state()
-            self._async_show_circadian()
-            self.hass.async_create_background_task(self._async_circadian_after_power_up(), "ilumi_async_circadian_after_power_up")
             return
         # The colour and brightness attributes keep their last "on" values,
         # also while the bulb was off, so they are what the bulb showed last.
@@ -535,16 +443,6 @@ class IlumiLight(LightEntity, RestoreEntity):
                 "Could not update the day rhythm of %s: %s", self._address, err
             )
 
-    async def _async_circadian_after_power_up(self) -> None:
-        """Bring back the circadian mode of a bulb that just got power."""
-        try:
-            await self._bulb.async_ensure_circadian()
-        except HomeAssistantError as err:
-            _LOGGER.debug(
-                "Could not start the circadian mode of %s: %s", self._address, err
-            )
-        await self._async_read_alarms_later(ALARM_READ_DELAY_SECONDS)
-
     async def _async_restore_after_power_up(self) -> None:
         """Send the last colour to a bulb that just got power."""
         try:
@@ -571,21 +469,12 @@ class IlumiLight(LightEntity, RestoreEntity):
                 None if effect in (None, EFFECT_OFF) else str(effect)
             )
         self._want_on = True
-        if kwargs.keys() & {ATTR_BRIGHTNESS, ATTR_RGBW_COLOR, ATTR_EFFECT}:
-            # A colour, brightness or effect ends the bulb's circadian mode.
-            self._bulb.async_set_known_circadian(False)
-        elif self._bulb.rhythm:
+        if self._bulb.rhythm and not (
+            kwargs.keys() & {ATTR_BRIGHTNESS, ATTR_RGBW_COLOR, ATTR_EFFECT}
+        ):
             # Plain "on" with the day rhythm: the colour of the running stage.
             self._want_effect = None
             self._async_take_stage_colour()
-        elif self._bulb.always:
-            # Plain "on" with "always circadian": the bulb does its rhythm.
-            self._attr_is_on = True
-            self._attr_effect = None
-            self._want_effect = None
-            await self._bulb.async_turn_on_circadian()
-            self._async_show_circadian()
-            return
         await self._async_sync()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -679,60 +568,19 @@ class IlumiLight(LightEntity, RestoreEntity):
     ) -> None:
         """Let the bulb remember its power-up behaviour itself.
 
-        With "always circadian" it starts its circadian mode, otherwise it
-        starts with the colour that was set last, without a white flash.
+        The bulb starts with the colour that was set last, without a white flash.
         With the day rhythm the integration sets the power-up colour itself
         (the colour of the running stage), so nothing is written here.
         """
         if self._bulb.rhythm:
             return
-        if self._bulb.always:
-            kind: tuple = ("circadian",)
-        elif want_on and effect is None:
-            kind = ("colour", tuple(rgbw), int(brightness))
-        else:
+        if not want_on or effect is not None:
             return
+        kind = ("colour", tuple(rgbw), int(brightness))
         self.hass.async_create_background_task(self._bulb.async_store_start(kind, wait), "ilumi_async_store_start")
     async def async_sync_time(self) -> None:
         """Set the clock inside the bulb to the current time."""
         await self._bulb.async_sync_time()
-
-    async def async_set_circadian(self, enabled: bool) -> None:
-        """Switch the circadian mode of the bulb itself on or off."""
-        await self._bulb.async_set_circadian(enabled)
-
-    async def async_upload_day_profile(self, profile: list[dict[str, Any]]) -> None:
-        """Store a colour profile for the whole day in the bulb and start it.
-
-        The bulb fades from point to point and repeats every 24 hours. It
-        starts at the current time of day. A power loss restarts the pattern
-        from the point it was started with, so upload it again after that.
-        """
-        key = self._network_key
-        by_time = {
-            f"{point['time'].hour:02d}:{point['time'].minute:02d}": point["color"]
-            for point in profile
-        }
-        local = dt_util.now()
-        now_seconds = local.hour * 3600 + local.minute * 60 + local.second
-        start, frames = circadian_frames(by_time, now_seconds)
-        r, g, b = start
-        packets: list[Packet] = [
-            (lambda seq: set_color(key, seq, r, g, b, 0, 255), True),
-            (
-                lambda seq: pattern_packets(
-                    key, seq, CIRCADIAN_SCENE_INDEX, frames, 255, 255, 1
-                ),
-                True,
-            ),
-        ]
-        await self._manager.async_send(self._address, packets)
-        self._bulb.async_set_known_circadian(False)
-        self._attr_is_on = True
-        self._want_on = True
-        self._attr_effect = None
-        self._want_effect = None
-        self.async_write_ha_state()
 
     async def async_send_command(
         self, command: int, payload: str, chunked: bool, wait: float

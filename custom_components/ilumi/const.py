@@ -26,8 +26,6 @@ CHAR_UUID = "f000f0c1-0451-4000-b000-000000000000"
 # The connection is dropped this long after the last command so that the
 # Bluetooth proxy slot is free again for other devices.
 IDLE_DISCONNECT_SECONDS = 6
-# A bulb clock that differs from the real time by more than this is set again.
-CLOCK_TOLERANCE_SECONDS = 120
 # How often the clock of a bulb that stays reachable is set again.
 CLOCK_SYNC_INTERVAL_SECONDS = 24 * 3600
 # Option: how many bulbs may be connected at the same time.
@@ -48,8 +46,6 @@ SETUP_GROUP_ID = 1
 
 # Place in the bulb where the effect is stored, the SDK uses 4 as well.
 EFFECT_SCENE_INDEX = 4
-# Place for the day profile (circadian pattern), the SDK uses 1 as well.
-CIRCADIAN_SCENE_INDEX = 1
 # Pauses while a colour pattern is uploaded in chunks, taken from the SDK.
 CHUNK_GAP_SECONDS = 0.05
 CHUNK_DONE_SECONDS = 0.5
@@ -71,24 +67,11 @@ PICK_COLORS = [
 PICK_RESET_SECONDS = 60
 RESET_COLOR = (0, 0, 0, 255, 255)
 
-# Colours the bulb's own circadian mode goes through (from the Ilumi SDK).
-# Only used to show a colour for the light while the mode runs. The bulb does
-# not report its real colour in that mode, so this is an estimate.
-CIRCADIAN_DISPLAY_PROFILE: dict[str, tuple[int, int, int]] = {
-    "05:30": (0x82, 0x81, 0xFF),
-    "11:00": (0xD7, 0xEF, 0xFF),
-    "14:00": (0xD8, 0xFF, 0xAA),
-    "17:00": (0xBA, 0xFF, 0x4D),
-    "20:00": (0xFE, 0xFF, 0x0E),
-    "22:00": (0xFF, 0xA7, 0x00),
-}
-CIRCADIAN_DISPLAY_REFRESH_MINUTES = 5
-
 # Commands the "send_command" service may send. Left out on purpose: erasing
 # all user data (20), node and group ids (21, 23, 24, 26), commissioning (58)
 # and the config/bootloader command (65), which could lock the bulb out.
 LAB_ALLOWED_COMMANDS = frozenset(
-    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 31, 35, 37, 40, 42, 50, 51, 56, 61, 70, 75, 84}
+    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 31, 35, 37, 40, 50, 51, 56, 61, 70, 75, 84}
 )
 
 # The action in the bulb that runs at power-up ("default action"), and how
