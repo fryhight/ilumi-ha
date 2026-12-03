@@ -479,7 +479,8 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._want_on = True
         if self._bulb.rhythm:
             # The bulb keeps its stage alarms itself. It starts in the colour of
-            # the last stage that was written, which is set right again here.
+            # the last stage that was written, which may be an old one: the
+            # colour of the running stage is sent as soon as possible.
             self._async_take_stage_colour()
             self.async_write_ha_state()
             self.hass.async_create_background_task(self._async_rhythm_after_power_up(), "ilumi_async_rhythm_after_power_up")
@@ -517,7 +518,15 @@ class IlumiLight(LightEntity, RestoreEntity):
         self._want_brightness = brightness
 
     async def _async_rhythm_after_power_up(self) -> None:
-        """Check the clock of a bulb that just got power, then update its stages."""
+        """Give a bulb that just got power the stage colour, clock and stages."""
+        try:
+            # First the colour, so an old power-up colour is only seen briefly.
+            # A colour the user picks in the meantime wins.
+            await self._async_sync()
+        except HomeAssistantError as err:
+            _LOGGER.debug(
+                "Could not send the stage colour to %s: %s", self._address, err
+            )
         try:
             await self._bulb.async_sync_time()
             await self._bulb.async_apply_rhythm()

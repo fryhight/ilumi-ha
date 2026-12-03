@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.2
+
+**Fixed**
+- Day rhythm: a bulb that gets power now receives the colour of the running stage right away. Before, only the power-up colour for the next time was stored, so a bulb that had no power during a stage change stayed in the old colour.
+- "Read status" no longer sends the circadian command without a value. A bulb appears to take it as "switch the circadian mode on".
+
 ## 0.10.1
 
 **Changed**

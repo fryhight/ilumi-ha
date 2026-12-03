@@ -555,14 +555,14 @@ class IlumiBulb:
     async def async_read_status(self) -> None:
         """Ask the bulb what it knows and show the answers as a notification.
 
-        Read only: model number, firmware, current colour, whether the
-        circadian mode is on, and the bulb's clock.
+        Read only: model number, firmware, current colour and the bulb's
+        clock. The circadian mode is not asked for: command 42 without a
+        value brought no answer value and may switch the mode on.
         """
         key = self.network_key
         commands = [
             (CMD_GET_DEVICE_INFO, b""),
             (CMD_GET_BULB_COLOR, b""),
-            (CMD_ENABLE_CIRCADIAN, b""),
             (CMD_GET_DATE_TIME, b""),
             (CMD_GET_HARDWARE_TYPE, b""),
             (CMD_GET_ALARM_DATA, b"\x00"),
@@ -583,9 +583,6 @@ class IlumiBulb:
             title=f"Ilumi status {self.address}",
             notification_id=f"ilumi_status_{self.address}",
         )
-        circadian, _clock = parse_clock_and_circadian(answers)
-        if circadian is not None:
-            self.async_set_known_circadian(circadian)
         await self.async_read_alarms()
 
 
