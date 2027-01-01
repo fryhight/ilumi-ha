@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+**Fixed**
+- `ilumi.send_command` allows command 42 again, only to switch off a bulb whose built-in circadian mode is still running: command `42`, payload `00`. Do not send it without a payload, a bulb appears to take that as "switch on".
+
 ## 0.11.0
 
 **Removed**

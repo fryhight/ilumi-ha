@@ -70,8 +70,10 @@ RESET_COLOR = (0, 0, 0, 255, 255)
 # Commands the "send_command" service may send. Left out on purpose: erasing
 # all user data (20), node and group ids (21, 23, 24, 26), commissioning (58)
 # and the config/bootloader command (65), which could lock the bulb out.
+# 42 is the built-in circadian mode: payload "00" switches it off. Never send
+# it without a payload, a bulb appears to take that as "switch on".
 LAB_ALLOWED_COMMANDS = frozenset(
-    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 31, 35, 37, 40, 50, 51, 56, 61, 70, 75, 84}
+    {0, 1, 4, 5, 9, 10, 12, 13, 14, 15, 16, 22, 25, 31, 35, 37, 40, 42, 50, 51, 56, 61, 70, 75, 84}
 )
 
 # The action in the bulb that runs at power-up ("default action"), and how
